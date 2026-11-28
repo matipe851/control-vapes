@@ -1,5 +1,5 @@
 {
- "actualizado": "2026-11-27T20:18:35Z",
+ "actualizado": "2026-11-28T19:07:25Z",
  "minimo": 32990,
  "promedio": 33445,
  "tiendas": [
@@ -232,6 +232,11 @@
   },
   {
    "fecha": "2026-11-27",
+   "minimo": 32990,
+   "promedio": 33445
+  },
+  {
+   "fecha": "2026-11-28",
    "minimo": 32990,
    "promedio": 33445
   }
