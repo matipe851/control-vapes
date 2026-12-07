@@ -66,7 +66,8 @@ const userName = u => S.users[u]?.nombre || S.users[u]?.usuario || '(usuario bor
 const MSG_HEADER = 'ELF BAR ICE KING 40K PUFF';
 // keyword → emoji (español e inglés). Se buscan en el nombre del sabor, en el orden en que aparecen.
 const FRUTAS = [
-  [/(water ?melon|sand[ií]a)/,'🍉'], [/(straw ?berr|\bstraw\b|frutilla|fresa)/,'🍓'], [/(blue ?berr|ar[aá]ndano|mixed berr|\bberr|cranberr|blue razz|\brazz)/,'🫐'],
+  [/(triple ?berr|mixed ?berr)/,'🍓🫐🍇'], [/golden/,'🌟'], [/black ?mint/,'🖤'],
+  [/(water ?melon|sand[ií]a)/,'🍉'], [/(straw ?berr|\bstraw\b|frutilla|fresa)/,'🍓'], [/(blue ?berr|black ?berr|rasp ?berr|frambuesa|mora\b|ar[aá]ndano|\bberr|cranberr|blue razz|\brazz)/,'🫐'],
   [/(grape|\buva)/,'🍇'], [/mango/,'🥭'], [/(banana|pl[aá]tano)/,'🍌'], [/(cherry|cereza)/,'🍒'], [/(peach|durazno|melocot)/,'🍑'],
   [/(pine ?apple|anan[aá]|pi[ñn]a\b)/,'🍍'], [/(\bapple|manzana)/,'🍏'], [/(lemon|lim[oó]n|\blime|\blima\b)/,'🍋'],
   [/(orange|naranja|mandarin)/,'🍊'], [/kiwi/,'🥝'], [/(coconut|\bcoco\b)/,'🥥'], [/(\bmelon|\bmel[oó]n)/,'🍈'], [/(\bpear|\bpera\b)/,'🍐'],
@@ -77,9 +78,11 @@ function frutaDe(sabor){
   const s=' '+String(sabor||'').toLowerCase()+' ';
   const hits=[];
   for(const [re,em] of FRUTAS){ const m=s.match(re); if(m && !hits.some(h=>h.em===em)) hits.push({i:m.index, em}); }
-  return hits.sort((a,b)=>a.i-b.i).map(h=>h.em).join('');
+  const out=hits.sort((a,b)=>a.i-b.i).map(h=>h.em).join('');
+  const seg=typeof Intl!=='undefined'&&Intl.Segmenter?[...new Intl.Segmenter().segment(out)].map(x=>x.segment):Array.from(out);
+  return [...new Set(seg)].join('');
 }
-const esIce = sabor => /\bice\b/i.test(String(sabor||''));
+const esIce = sabor => /\b(ice|frost)\b/i.test(String(sabor||''));
 function mensajeStock(){
   const disp=Object.values(S.prods).filter(p=>stockOf(p.id)>0).sort((a,b)=>a.sabor.localeCompare(b.sabor));
   const lineas=disp.map(p=>`• ${p.sabor} ${frutaDe(p.sabor)}${esIce(p.sabor)?'❄️':''}`.trimEnd());
@@ -359,7 +362,7 @@ function viewBulk(){
 // ---------- Fiado ----------
 const esFiado = v => v.medio==='Fiado';
 // ---------- color por sabor ----------
-const FLAVORS=[[/water ?melon|sand[ií]a/i,'#e2445c'],[/grape|uva/i,'#7b4fc9'],[/blue ?razz|blueberry|ar[aá]ndano/i,'#2f6fe4'],[/mango/i,'#f0961c'],[/peach|durazno/i,'#f08a63'],[/mint|menta|menthol/i,'#1fae8c'],[/cranberry|pineapple|anan[aá]/i,'#c23452'],[/apple|manzana/i,'#5eb233'],[/dragon/i,'#d93f9b'],[/straw|frutilla|fresa/i,'#ea3f6b'],[/melon/i,'#86bf3e'],[/lemon|lim[oó]n/i,'#e2c21b'],[/cola/i,'#8a5a3c']];
+const FLAVORS=[[/golden/i,'#e0a419'],[/triple ?berry|mixed ?berry/i,'#b0306a'],[/black ?berry|mora\b/i,'#4b2a6b'],[/black ?mint/i,'#17614f'],[/water ?melon|sand[ií]a/i,'#e2445c'],[/grape|uva/i,'#7b4fc9'],[/blue ?razz|blueberry|ar[aá]ndano/i,'#2f6fe4'],[/mango/i,'#f0961c'],[/peach|durazno/i,'#f08a63'],[/mint|menta|menthol/i,'#1fae8c'],[/cranberry|pineapple|anan[aá]/i,'#c23452'],[/apple|manzana/i,'#5eb233'],[/dragon/i,'#d93f9b'],[/straw|frutilla|fresa/i,'#ea3f6b'],[/melon/i,'#86bf3e'],[/lemon|lim[oó]n/i,'#e2c21b'],[/cola/i,'#8a5a3c']];
 const flavorColor = name => { const f=FLAVORS.find(([re])=>re.test(String(name||''))); return f?f[1]:null; };
 const flDot = name => { const c=flavorColor(name); return c?`<i class="fl" style="--fl:${c}" aria-hidden="true"></i>`:''; };
 // ---------- saldo en cuenta (solo admin) ----------
