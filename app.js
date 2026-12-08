@@ -114,10 +114,11 @@ function puntosDe(cid){
 const puntosTxt = n => new Intl.NumberFormat('es-AR').format(n||0);
 // Cuentas del catálogo: se vinculan solas con el cliente que tiene el mismo celular (sin tocar el nombre agendado).
 // Si el celular no está en la planilla, se crea un cliente nuevo. También se les copian los puntos para que los vean en el catálogo.
-let syncT=null, syncing=false;
+let syncT=null, syncing=false, syncOtra=false;
 function syncCuentasPronto(){ clearTimeout(syncT); syncT=setTimeout(syncCuentas, 1500); }
 async function syncCuentas(){
-  if(syncing || S.users[S.me]?.rol!=='admin' || !S.cuentas || !S.ready.clientes || !S.ready.ventas) return;
+  if(syncing){ syncOtra=true; return; }
+  if(S.users[S.me]?.rol!=='admin' || !S.cuentas || !S.ready.clientes || !S.ready.ventas) return;
   syncing=true;
   try{
     const b=S.db.batch(); let n=0; const now=Date.now();
@@ -135,6 +136,7 @@ async function syncCuentas(){
     if(n) await b.commit();
   }catch(err){ console.error('sync cuentas', err); }
   syncing=false;
+  if(syncOtra){ syncOtra=false; syncCuentasPronto(); }
 }
 // en la planilla los sabores de EBCREATE terminan en "(EBCREATE)"; al catálogo se le manda "(BC Pro)", que es lo que usa para separar las marcas
 const nombreConModelo = (sabor, modelo) => { const base=String(sabor||'').replace(BC_SUF,'').trim(); return esModeloBC(modelo) ? `${base} (EBCREATE)` : base; };
