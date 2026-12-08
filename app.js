@@ -167,7 +167,8 @@ function viewCatalogo(){
     <form class="form" id="f-cat" autocomplete="off">
       <label>WhatsApp donde te llegan los pedidos<input id="cat-tel" required maxlength="30" placeholder="11 2345-6789" value="${esc(c.telefonoTxt||'')}"></label>
       <label>Título<input id="cat-tit" maxlength="60" value="${esc(c.titulo||MSG_HEADER)}"></label>
-      <label style="grid-column:1/-1">Oferta (se muestra bien grande; formato "2 x $55.000")<input id="cat-promo" maxlength="160" placeholder="2 x $55.000" value="${esc(c.promo||'')}"></label>
+      <label style="grid-column:1/-1">Oferta Ice King (se muestra bien grande; formato "2 x $55.000")<input id="cat-promo" maxlength="160" placeholder="2 x $55.000" value="${esc(c.promo||'')}"></label>
+      <label style="grid-column:1/-1">Oferta EBCREATE BC Pro (formato "2 x $50.000")<input id="cat-promo-bc" maxlength="160" placeholder="2 x $50.000" value="${esc(c.promoBC??'2 x $49.500')}"></label>
       <label style="flex-direction:row;display:flex;align-items:center;gap:8px;color:var(--fg)"><input type="checkbox" id="cat-act" style="width:auto" ${c.activo!==false?'checked':''}> Catálogo visible</label>
       <button class="btn" type="submit">Guardar y publicar</button>
     </form>
@@ -862,6 +863,7 @@ function viewStock(){
   </form></section>`:''}
   ${viewPedido()}
   <section class="panel"><div class="panel-head"><h2>Stock por sabor</h2><span class="sub">Stock actual = inicial + compras − ventas</span></div>
+  ${admin&&prods.length?`<div class="split note" style="color:var(--fg)"><span>Precio de venta para todos los</span><select id="pm-mod" style="width:auto">${MODELOS().map(m=>`<option>${esc(m)}</option>`).join('')}</select><input id="pm-precio" type="number" min="0" placeholder="$" style="width:110px"><button class="btn sm" data-pm-all>Aplicar</button><span class="sub">Cambia también el precio de las unidades que ya tenés en stock</span></div>`:''}
   ${admin&&prods.length?`<div class="split note" style="color:var(--fg)"><span>Costo en US$ para <b>todos</b> los sabores</span><input id="usd-all" type="number" min="0" step="0.01" placeholder="US$" style="width:110px"><button class="btn sm" data-usd-all>Aplicar</button>
     <span class="sub">${S.blue?`Se pasa a pesos con el dólar blue venta de hoy (${money(S.blue.prom)})`:(S.blueErr||'Buscando cotización del dólar…')}</span></div>`:''}
   ${prods.length?`<div class="tbl-wrap"><table><thead><tr><th>Sabor</th><th>Modelo</th><th class="r">Costo US$</th><th class="r">Costo $</th><th class="r">Precio</th><th class="r">Vendidas</th><th class="r">Stock</th><th>Por precio</th><th>Estado</th>${admin?'<th></th>':''}</tr></thead><tbody>
@@ -1329,7 +1331,7 @@ function bindApp(){
   const fcat=document.getElementById('f-cat');
   if(fcat) fcat.onsubmit=e=>{ e.preventDefault(); const txt=document.getElementById('cat-tel').value.trim(); const num=waNumber(txt);
     if(!num) return toast('Ese número no parece un celular válido');
-    save(()=>S.db.doc('catalogo/actual').set({telefono:num, telefonoTxt:txt, titulo:document.getElementById('cat-tit').value.trim()||MSG_HEADER, promo:document.getElementById('cat-promo').value.trim(), activo:document.getElementById('cat-act').checked, items:catalogoItems(), actualizado:Date.now()},{merge:true}), 'Catálogo publicado'); };
+    save(()=>S.db.doc('catalogo/actual').set({telefono:num, telefonoTxt:txt, titulo:document.getElementById('cat-tit').value.trim()||MSG_HEADER, promo:document.getElementById('cat-promo').value.trim(), promoBC:document.getElementById('cat-promo-bc').value.trim(), activo:document.getElementById('cat-act').checked, items:catalogoItems(), actualizado:Date.now()},{merge:true}), 'Catálogo publicado'); };
   if(S.tab==='asesor'){ cargarBlue(); cargarMercado(); }
   q('[data-ase-all]',b=>b.onclick=async()=>{ const v=Number(b.dataset.v); if(!(v>0)) return; const ids=Object.keys(S.prods);
     await save(async()=>{ for(const id of ids) await aplicarPrecio(id, v); }, `Precio ${money(v)} aplicado a los ${ids.length} sabores`); });
@@ -1455,6 +1457,9 @@ function bindApp(){
   q('[data-usd]',inp=>inp.onchange=()=>{ const id=inp.dataset.usd, u=Number(inp.value)||0; if(!(u>0)) return; if(Number(S.prods[id]?.costoUSD)===u) return;
     if(!S.blue) return toast('Todavía no cargó la cotización del dólar');
     save(()=>setUsd([id],u), `${prodName(id)}: ${usd(u)} = ${money(Math.round(u*S.blue.prom))}`); });
+  q('[data-pm-all]',b=>b.onclick=async()=>{ const m=document.getElementById('pm-mod').value, v=Number(document.getElementById('pm-precio').value)||0; if(!(v>0)) return toast('Poné el precio');
+    const esBCm=esModeloBC(m); const ids=Object.values(S.prods).filter(p=>(p.modelo||'')===m || (esBCm && !p.modelo && BC_SUF.test(p.sabor))).map(p=>p.id); if(!ids.length) return toast('No hay sabores de ese modelo');
+    await save(async()=>{ for(const id of ids) await aplicarPrecio(id, v); }, `Precio ${money(v)} aplicado a ${ids.length} sabores de ${m}`); });
   q('[data-usd-all]',b=>b.onclick=()=>{ const u=Number(document.getElementById('usd-all').value)||0; if(!(u>0)) return toast('Poné el costo en dólares');
     if(!S.blue) return toast('Todavía no cargó la cotización del dólar'); const ids=Object.keys(S.prods);
     save(()=>setUsd(ids,u), `Costo ${usd(u)} (${money(Math.round(u*S.blue.prom))}) en los ${ids.length} sabores`); });
