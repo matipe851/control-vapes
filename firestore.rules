@@ -30,6 +30,20 @@ service cloud.firestore {
     match /compras/{id}   { allow read: if isMember(); allow write: if isAdmin(); }
     match /clientes/{id}  { allow read, create: if isMember(); allow update, delete: if isAdmin(); }
 
+    // Cuentas de clientes del catálogo: cada uno crea y lee la suya; el administrador las vincula y les carga los puntos
+    match /cuentas/{uid} {
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['nombre','apellido','email','tel','telTxt','creado'])
+        && request.resource.data.nombre is string && request.resource.data.nombre.size() > 0 && request.resource.data.nombre.size() <= 30
+        && request.resource.data.apellido is string && request.resource.data.apellido.size() > 0 && request.resource.data.apellido.size() <= 30
+        && request.resource.data.email is string && request.resource.data.email.size() <= 80
+        && request.resource.data.tel is string && request.resource.data.tel.matches('549[0-9]{10}')
+        && request.resource.data.telTxt is string && request.resource.data.telTxt.size() <= 20
+        && request.resource.data.creado is int;
+      allow read: if (signedIn() && request.auth.uid == uid) || isAdmin();
+      allow update, delete: if isAdmin();
+    }
+
     // Catálogo online: lo lee cualquiera con el link, solo el administrador lo escribe
     match /catalogo/{id} { allow read: if true; allow write: if isAdmin(); }
 

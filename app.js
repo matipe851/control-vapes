@@ -112,6 +112,30 @@ function puntosDe(cid){
   return {ganados:gan, usados:us, saldo:gan-us};
 }
 const puntosTxt = n => new Intl.NumberFormat('es-AR').format(n||0);
+// Cuentas del catálogo: se vinculan solas con el cliente que tiene el mismo celular (sin tocar el nombre agendado).
+// Si el celular no está en la planilla, se crea un cliente nuevo. También se les copian los puntos para que los vean en el catálogo.
+let syncT=null, syncing=false;
+function syncCuentasPronto(){ clearTimeout(syncT); syncT=setTimeout(syncCuentas, 1500); }
+async function syncCuentas(){
+  if(syncing || S.users[S.me]?.rol!=='admin' || !S.cuentas || !S.ready.clientes || !S.ready.ventas) return;
+  syncing=true;
+  try{
+    const b=S.db.batch(); let n=0; const now=Date.now();
+    for(const cu of Object.values(S.cuentas)){
+      let cid = cu.clienteId && S.clients[cu.clienteId] ? cu.clienteId : null;
+      if(!cid){
+        const m=Object.values(S.clients).find(c=>c.cuentaUid===cu.id) || Object.values(S.clients).find(c=>!c.cuentaUid && waNumber(c.contacto)===cu.tel);
+        if(m){ cid=m.id; if(m.cuentaUid!==cu.id){ b.update(S.db.collection('clientes').doc(cid), {cuentaUid:cu.id}); n++; } }
+        else { const ref=S.db.collection('clientes').doc(); cid=ref.id;
+          b.set(ref, {nombre:`${cu.nombre||''} ${cu.apellido||''}`.trim().slice(0,50)||'Cliente del catálogo', contacto:cu.telTxt||cu.tel||'', creado:now, creadoPor:S.me, origen:'catalogo', cuentaUid:cu.id}); n++; }
+        b.update(S.db.collection('cuentas').doc(cu.id), {clienteId:cid, vinculado:now, puntos:puntosDe(cid).saldo}); n++;
+      } else { const pt=puntosDe(cid).saldo; if(cu.puntos!==pt){ b.update(S.db.collection('cuentas').doc(cu.id), {puntos:pt}); n++; } }
+      if(n>400) break;
+    }
+    if(n) await b.commit();
+  }catch(err){ console.error('sync cuentas', err); }
+  syncing=false;
+}
 // en la planilla los sabores de EBCREATE terminan en "(EBCREATE)"; al catálogo se le manda "(BC Pro)", que es lo que usa para separar las marcas
 const nombreConModelo = (sabor, modelo) => { const base=String(sabor||'').replace(BC_SUF,'').trim(); return esModeloBC(modelo) ? `${base} (EBCREATE)` : base; };
 const saborCatalogo = p => (BC_SUF.test(p.sabor)||esModeloBC(p.modelo)) ? `${String(p.sabor).replace(BC_SUF,'').trim()} (BC Pro)` : p.sabor;
@@ -869,7 +893,7 @@ function viewClientes(){
   </section>
   <section class="panel"><div class="panel-head"><h2>Clientes</h2><span class="sub">Promedio general: los clientes hacen pedidos cada <b>${S.freqGeneral?S.freqGeneral+' días':'—'}</b>${S.freqGeneralN?` (sale de ${S.freqGeneralN} recompras)`:''}. "Cada" y "Próxima" usan ese promedio para todos (± es el margen). Pasá el mouse por "Cada" para ver el ritmo propio de cada cliente. <b>Puntos:</b> 1 cada $${PUNTOS_CADA} pagados desde el ${fmtDate(PUNTOS_DESDE)}; con ${puntosTxt(CANJE_BC)} canjea un EBCREATE y con ${puntosTxt(CANJE_IK)} un Ice King (se carga en Ventas tildando "Canje con puntos"). Tocá WhatsApp para abrir el chat con la lista de sabores</span></div>
   ${cs.length?`<div class="tbl-wrap"><table><thead><tr><th>Cliente</th><th>Contacto</th><th class="r">Compras</th><th class="r">Unid.</th><th class="r">Gastó</th><th class="r" title="1 punto cada $${PUNTOS_CADA}. Canje: ${puntosTxt(CANJE_BC)} EBCREATE · ${puntosTxt(CANJE_IK)} Ice King">Puntos</th><th>Sabor favorito</th><th>Última</th><th class="r">Cada</th><th>Próxima</th><th>Estado</th>${admin?'<th></th>':''}</tr></thead><tbody>
-  ${cs.map(o=>{const ed=admin&&S.editCli===o.c.id; return `<tr><td>${ed?`<input id="ec-nombre" maxlength="50" value="${esc(o.c.nombre)}" style="width:140px" aria-label="Nombre">`:`<b>${esc(o.c.nombre)}</b>`}</td><td class="sub">${ed?`<input id="ec-contacto" maxlength="60" value="${esc(o.c.contacto||'')}" style="width:140px" placeholder="Teléfono / Instagram" aria-label="Contacto">`:`<span class="contact-cell">${esc(o.c.contacto||'')}${waBtn(o.c)}</span>`}</td><td class="r num">${o.compras}</td><td class="r num">${o.unidades}</td><td class="r num">${money(o.gasto)}</td><td class="r num" style="white-space:nowrap">${(()=>{const pt=puntosDe(o.c.id).saldo; return `${puntosTxt(pt)}${pt>=CANJE_IK?' <span class="pill ok">Canjea Ice King</span>':pt>=CANJE_BC?' <span class="pill ok">Canjea EBCREATE</span>':''}`;})()}</td><td>${esc(o.fav)}</td><td class="num">${fmtDate(o.ultima)}</td><td class="r num" style="white-space:nowrap">${freqTxt(o)}</td><td class="num" style="white-space:nowrap">${fmtDate(o.proxima)} <span class="sub">${faltanTxt(o)}</span></td><td><span class="pill ${o.estado[1]}">${o.estado[0]}</span></td>${admin?`<td class="r"><span class="split" style="justify-content:flex-end;flex-wrap:nowrap">${ed?`<button class="btn sm" data-cli-save="${o.c.id}">Guardar</button><button class="btn ghost sm" data-cli-cancel>Cancelar</button>`:`<button class="btn ghost sm" data-cli-edit="${o.c.id}">Editar</button>${delBtn('clientes',o.c.id)}`}</span></td>`:''}</tr>`}).join('')}
+  ${cs.map(o=>{const ed=admin&&S.editCli===o.c.id; return `<tr><td>${ed?`<input id="ec-nombre" maxlength="50" value="${esc(o.c.nombre)}" style="width:140px" aria-label="Nombre">`:`<b>${esc(o.c.nombre)}</b>${o.c.cuentaUid?` <span class="pill ok" title="Tiene cuenta en el catálogo${S.cuentas?.[o.c.cuentaUid]?.email?': '+esc(S.cuentas[o.c.cuentaUid].email):''}">Cuenta</span>`:''}`}</td><td class="sub">${ed?`<input id="ec-contacto" maxlength="60" value="${esc(o.c.contacto||'')}" style="width:140px" placeholder="Teléfono / Instagram" aria-label="Contacto">`:`<span class="contact-cell">${esc(o.c.contacto||'')}${waBtn(o.c)}</span>`}</td><td class="r num">${o.compras}</td><td class="r num">${o.unidades}</td><td class="r num">${money(o.gasto)}</td><td class="r num" style="white-space:nowrap">${(()=>{const pt=puntosDe(o.c.id).saldo; return `${puntosTxt(pt)}${pt>=CANJE_IK?' <span class="pill ok">Canjea Ice King</span>':pt>=CANJE_BC?' <span class="pill ok">Canjea EBCREATE</span>':''}`;})()}</td><td>${esc(o.fav)}</td><td class="num">${fmtDate(o.ultima)}</td><td class="r num" style="white-space:nowrap">${freqTxt(o)}</td><td class="num" style="white-space:nowrap">${fmtDate(o.proxima)} <span class="sub">${faltanTxt(o)}</span></td><td><span class="pill ${o.estado[1]}">${o.estado[0]}</span></td>${admin?`<td class="r"><span class="split" style="justify-content:flex-end;flex-wrap:nowrap">${ed?`<button class="btn sm" data-cli-save="${o.c.id}">Guardar</button><button class="btn ghost sm" data-cli-cancel>Cancelar</button>`:`<button class="btn ghost sm" data-cli-edit="${o.c.id}">Editar</button>${delBtn('clientes',o.c.id)}`}</span></td>`:''}</tr>`}).join('')}
   </tbody></table></div>`:`<p class="empty">Sin clientes todavía. También se crean solos al cargar una venta con "+ Cliente nuevo".</p>`}
   </section>`;
 }
@@ -1529,10 +1553,10 @@ let unsubs=[];
 function sub(col, key){
   unsubs.push(S.db.collection(col).onSnapshot(snap=>{
     const m={}; snap.docs.forEach(d=>{ m[d.id]={id:d.id, ...d.data()}; });
-    S[key]=m; S.ready[col]=true; scheduleRender();
+    S[key]=m; S.ready[col]=true; scheduleRender(); if(col==='ventas'||col==='clientes') syncCuentasPronto();
   }, err=>{ console.error(col, err); S.ready[col]=true; if(err.code==='permission-denied'){ scheduleRender(); } else toast('Se cortó la conexión. Recargá la página.'); }));
 }
-function stopData(){ unsubs.forEach(u=>u()); unsubs=[]; Object.keys(S.ready).forEach(k=>S.ready[k]=false); S.users={};S.prods={};S.clients={};S.ventas={};S.compras={}; }
+function stopData(){ unsubs.forEach(u=>u()); unsubs=[]; Object.keys(S.ready).forEach(k=>S.ready[k]=false); S.users={};S.prods={};S.clients={};S.ventas={};S.compras={}; S.cuentas=null; }
 function startData(uid){
   stopData(); S.me=uid;
   // usuarios first: the other reads only work once this person has a user record
@@ -1547,6 +1571,7 @@ function startData(uid){
         unsubs.push(S.db.collection('raspa').onSnapshot(snap=>{ const o={}; snap.docs.forEach(d=>o[d.id]={id:d.id,...d.data()}); S.raspa=o; S.raspaErr=null; scheduleRender(); }, err=>{ console.error('raspa',err); S.raspaErr=err.code||'error'; scheduleRender(); }));
         unsubs.push(S.db.doc('catalogo/raspa').onSnapshot(d=>{ S.raspaCfg=d.exists?d.data():null; scheduleRender(); }, err=>{ console.error('raspa cfg',err); }));
         unsubs.push(S.db.doc('catalogo/sorteo').onSnapshot(d=>{ S.sorteoCfg=d.exists?d.data():null; scheduleRender(); }, err=>{ console.error('sorteo cfg',err); }));
+        unsubs.push(S.db.collection('cuentas').onSnapshot(snap=>{ const o={}; snap.docs.forEach(d=>o[d.id]={id:d.id,...d.data()}); S.cuentas=o; scheduleRender(); syncCuentasPronto(); }, err=>{ console.error('cuentas',err); }));
       }
       if(m[uid].rol==='admin') unsubs.push(S.db.collection('stats').onSnapshot(snap=>{ const o={}; snap.docs.forEach(d=>o[d.id]=d.data()); S.stats=o; scheduleRender(); }, err=>{ console.error('stats',err); S.stats=null; })); }
     scheduleRender();
