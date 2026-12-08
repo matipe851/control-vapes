@@ -101,6 +101,17 @@ function catalogoItems(){
 const MODELOS = () => [...new Set(['Elf Bar Ice King','EBCREATE BC PRO',...Object.values(S.prods).map(p=>p.modelo).filter(Boolean)])];
 const esModeloBC = m => /bc ?pro|ebcreate/i.test(String(m||''));
 const BC_SUF = /\s*\(\s*(bc ?pro|ebcreate)\s*\)\s*$/i;
+// ---------- Programa de puntos ----------
+// 1 punto cada $100 pagados (con descuento aplicado). Cuentan las ventas desde PUNTOS_DESDE. No vencen.
+const PUNTOS_DESDE = '2026-12-08', PUNTOS_CADA = 100, CANJE_BC = 2500, CANJE_IK = 3500;
+const canjeCosto = pid => { const p=S.prods[pid]; return p && (esModeloBC(p.modelo)||BC_SUF.test(p.sabor)) ? CANJE_BC : CANJE_IK; };
+const puntosVenta = v => (v.canje || v.medio==='Fiado' || !v.fecha || v.fecha<PUNTOS_DESDE) ? 0 : Math.floor(ventaTotal(v)/PUNTOS_CADA);
+function puntosDe(cid){
+  let gan=0, us=0;
+  for(const v of Object.values(S.ventas)){ if(v.clienteId!==cid) continue; if(v.canje) us+=Number(v.puntos)||0; else gan+=puntosVenta(v); }
+  return {ganados:gan, usados:us, saldo:gan-us};
+}
+const puntosTxt = n => new Intl.NumberFormat('es-AR').format(n||0);
 // en la planilla los sabores de EBCREATE terminan en "(EBCREATE)"; al catálogo se le manda "(BC Pro)", que es lo que usa para separar las marcas
 const nombreConModelo = (sabor, modelo) => { const base=String(sabor||'').replace(BC_SUF,'').trim(); return esModeloBC(modelo) ? `${base} (EBCREATE)` : base; };
 const saborCatalogo = p => (BC_SUF.test(p.sabor)||esModeloBC(p.modelo)) ? `${String(p.sabor).replace(BC_SUF,'').trim()} (BC Pro)` : p.sabor;
@@ -774,6 +785,7 @@ function viewVentas(){
       : `<span class="cli-pick"><input id="v-cli-q" type="search" placeholder="Escribí el nombre…" autocomplete="off" autocapitalize="words" enterkeyhint="done" value="${esc(S.clients[S.vf.cli]?.nombre||'')}" aria-label="Buscar cliente"><input type="hidden" id="v-cli" value="${esc(S.clients[S.vf.cli]?S.vf.cli:'')}"><span id="v-cli-list" class="cli-list" hidden></span></span>`}</label>
     <label>Medio de pago<select id="v-medio">${MEDIOS.map(m=>`<option ${S.vf.medio===m?'selected':''}>${m}</option>`).join('')}</select></label>
     <label class="chk"><input type="checkbox" id="v-cat" ${S.vf.cat?'checked':''}> Vino del catálogo</label>
+    <label class="chk" title="El vape sale gratis y se descuentan ${puntosTxt(CANJE_BC)} puntos por cada EBCREATE o ${puntosTxt(CANJE_IK)} por cada Ice King"><input type="checkbox" id="v-canje" ${S.vf.canje?'checked':''}> Canje con puntos <span class="sub" id="v-pts">${S.clients[S.vf.cli]?`(tiene ${puntosTxt(puntosDe(S.vf.cli).saldo)} pts)`:''}</span></label>
     <label>Descuento <span style="display:flex;gap:6px"><input id="v-desc" type="number" min="0" step="1" placeholder="0" value="${esc(S.vf.desc||'')}" aria-label="Descuento"><select id="v-desc-tipo" style="width:auto" aria-label="Tipo de descuento"><option value="$" ${S.vf.descTipo!=='%'?'selected':''}>$</option><option value="%" ${S.vf.descTipo==='%'?'selected':''}>%</option></select></span></label>
     </div>
     <div class="vlines">
@@ -795,7 +807,7 @@ function viewVentas(){
   </form></section>
   <section class="panel"><div class="panel-head"><div><h2>Ventas</h2><span class="sub num">${list.length} ventas · ${money(tot)}</span></div>${periodSelect()}</div>
   ${list.length?`<div class="tbl-wrap"><table><thead><tr><th>Fecha</th><th>Cliente</th><th>Sabor</th><th class="r">Cant.</th><th class="r">Precio u.</th><th class="r">Total</th><th>Pago</th><th>Vendedor</th><th></th></tr></thead><tbody>
-  ${list.map(v=>`<tr><td class="num">${fmtDate(v.fecha)}</td><td>${esc(clientName(v.clienteId))}</td><td>${flDot(prodName(v.productoId))}${esc(prodName(v.productoId))}${v.catalogo?' <span class="pill mid">Catálogo</span>':''}</td><td class="r num">${v.cantidad}</td><td class="r num">${money(v.precioUnit)}</td><td class="r num">${money(ventaTotal(v))}${Number(v.descuento)?`<br><span class="sub" title="Precio de lista ${money(ventaBruto(v))}">−${money(v.descuento)} desc.</span>`:''}</td><td>${esFiado(v)?'<span class="pill bad">Debe</span>':esc(v.medio||'')+(v.cobrado?' <span class="sub">(fiado, cobrado '+fmtDate(v.cobrado)+')</span>':'')}</td><td>${esc(userName(v.vendedor))}</td>
+  ${list.map(v=>`<tr><td class="num">${fmtDate(v.fecha)}</td><td>${esc(clientName(v.clienteId))}</td><td>${flDot(prodName(v.productoId))}${esc(prodName(v.productoId))}${v.catalogo?' <span class="pill mid">Catálogo</span>':''}${v.canje?` <span class="pill ok">Canje −${puntosTxt(v.puntos)} pts</span>`:''}</td><td class="r num">${v.cantidad}</td><td class="r num">${money(v.precioUnit)}</td><td class="r num">${money(ventaTotal(v))}${Number(v.descuento)?`<br><span class="sub" title="Precio de lista ${money(ventaBruto(v))}">−${money(v.descuento)} desc.</span>`:''}</td><td>${esFiado(v)?'<span class="pill bad">Debe</span>':esc(v.medio||'')+(v.cobrado?' <span class="sub">(fiado, cobrado '+fmtDate(v.cobrado)+')</span>':'')}</td><td>${esc(userName(v.vendedor))}</td>
   <td class="r">${(admin||v.vendedor===S.me)? delBtn('ventas',v.id) : ''}</td></tr>`).join('')}</tbody></table></div>`:`<p class="empty">No hay ventas en este período. Cargá la primera arriba.</p>`}
   </section>`;
 }
@@ -855,9 +867,9 @@ function viewClientes(){
       <pre class="msg-preview">${esc(mensajeStock())}</pre>
     </details>
   </section>
-  <section class="panel"><div class="panel-head"><h2>Clientes</h2><span class="sub">Promedio general: los clientes hacen pedidos cada <b>${S.freqGeneral?S.freqGeneral+' días':'—'}</b>${S.freqGeneralN?` (sale de ${S.freqGeneralN} recompras)`:''}. "Cada" y "Próxima" usan ese promedio para todos (± es el margen). Pasá el mouse por "Cada" para ver el ritmo propio de cada cliente. Tocá WhatsApp para abrir el chat con la lista de sabores</span></div>
-  ${cs.length?`<div class="tbl-wrap"><table><thead><tr><th>Cliente</th><th>Contacto</th><th class="r">Compras</th><th class="r">Unid.</th><th class="r">Gastó</th><th>Sabor favorito</th><th>Última</th><th class="r">Cada</th><th>Próxima</th><th>Estado</th>${admin?'<th></th>':''}</tr></thead><tbody>
-  ${cs.map(o=>{const ed=admin&&S.editCli===o.c.id; return `<tr><td>${ed?`<input id="ec-nombre" maxlength="50" value="${esc(o.c.nombre)}" style="width:140px" aria-label="Nombre">`:`<b>${esc(o.c.nombre)}</b>`}</td><td class="sub">${ed?`<input id="ec-contacto" maxlength="60" value="${esc(o.c.contacto||'')}" style="width:140px" placeholder="Teléfono / Instagram" aria-label="Contacto">`:`<span class="contact-cell">${esc(o.c.contacto||'')}${waBtn(o.c)}</span>`}</td><td class="r num">${o.compras}</td><td class="r num">${o.unidades}</td><td class="r num">${money(o.gasto)}</td><td>${esc(o.fav)}</td><td class="num">${fmtDate(o.ultima)}</td><td class="r num" style="white-space:nowrap">${freqTxt(o)}</td><td class="num" style="white-space:nowrap">${fmtDate(o.proxima)} <span class="sub">${faltanTxt(o)}</span></td><td><span class="pill ${o.estado[1]}">${o.estado[0]}</span></td>${admin?`<td class="r"><span class="split" style="justify-content:flex-end;flex-wrap:nowrap">${ed?`<button class="btn sm" data-cli-save="${o.c.id}">Guardar</button><button class="btn ghost sm" data-cli-cancel>Cancelar</button>`:`<button class="btn ghost sm" data-cli-edit="${o.c.id}">Editar</button>${delBtn('clientes',o.c.id)}`}</span></td>`:''}</tr>`}).join('')}
+  <section class="panel"><div class="panel-head"><h2>Clientes</h2><span class="sub">Promedio general: los clientes hacen pedidos cada <b>${S.freqGeneral?S.freqGeneral+' días':'—'}</b>${S.freqGeneralN?` (sale de ${S.freqGeneralN} recompras)`:''}. "Cada" y "Próxima" usan ese promedio para todos (± es el margen). Pasá el mouse por "Cada" para ver el ritmo propio de cada cliente. <b>Puntos:</b> 1 cada $${PUNTOS_CADA} pagados desde el ${fmtDate(PUNTOS_DESDE)}; con ${puntosTxt(CANJE_BC)} canjea un EBCREATE y con ${puntosTxt(CANJE_IK)} un Ice King (se carga en Ventas tildando "Canje con puntos"). Tocá WhatsApp para abrir el chat con la lista de sabores</span></div>
+  ${cs.length?`<div class="tbl-wrap"><table><thead><tr><th>Cliente</th><th>Contacto</th><th class="r">Compras</th><th class="r">Unid.</th><th class="r">Gastó</th><th class="r" title="1 punto cada $${PUNTOS_CADA}. Canje: ${puntosTxt(CANJE_BC)} EBCREATE · ${puntosTxt(CANJE_IK)} Ice King">Puntos</th><th>Sabor favorito</th><th>Última</th><th class="r">Cada</th><th>Próxima</th><th>Estado</th>${admin?'<th></th>':''}</tr></thead><tbody>
+  ${cs.map(o=>{const ed=admin&&S.editCli===o.c.id; return `<tr><td>${ed?`<input id="ec-nombre" maxlength="50" value="${esc(o.c.nombre)}" style="width:140px" aria-label="Nombre">`:`<b>${esc(o.c.nombre)}</b>`}</td><td class="sub">${ed?`<input id="ec-contacto" maxlength="60" value="${esc(o.c.contacto||'')}" style="width:140px" placeholder="Teléfono / Instagram" aria-label="Contacto">`:`<span class="contact-cell">${esc(o.c.contacto||'')}${waBtn(o.c)}</span>`}</td><td class="r num">${o.compras}</td><td class="r num">${o.unidades}</td><td class="r num">${money(o.gasto)}</td><td class="r num" style="white-space:nowrap">${(()=>{const pt=puntosDe(o.c.id).saldo; return `${puntosTxt(pt)}${pt>=CANJE_IK?' <span class="pill ok">Canjea Ice King</span>':pt>=CANJE_BC?' <span class="pill ok">Canjea EBCREATE</span>':''}`;})()}</td><td>${esc(o.fav)}</td><td class="num">${fmtDate(o.ultima)}</td><td class="r num" style="white-space:nowrap">${freqTxt(o)}</td><td class="num" style="white-space:nowrap">${fmtDate(o.proxima)} <span class="sub">${faltanTxt(o)}</span></td><td><span class="pill ${o.estado[1]}">${o.estado[0]}</span></td>${admin?`<td class="r"><span class="split" style="justify-content:flex-end;flex-wrap:nowrap">${ed?`<button class="btn sm" data-cli-save="${o.c.id}">Guardar</button><button class="btn ghost sm" data-cli-cancel>Cancelar</button>`:`<button class="btn ghost sm" data-cli-edit="${o.c.id}">Editar</button>${delBtn('clientes',o.c.id)}`}</span></td>`:''}</tr>`}).join('')}
   </tbody></table></div>`:`<p class="empty">Sin clientes todavía. También se crean solos al cargar una venta con "+ Cliente nuevo".</p>`}
   </section>`;
 }
@@ -1312,7 +1324,7 @@ function bindApp(){
   if(vcq){
     const norm=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
     const todos=()=>Object.values(S.clients).sort((a,b)=>a.nombre.localeCompare(b.nombre));
-    const pick=c=>{ S.vf.cli=c.id; vcli.value=c.id; vcq.value=c.nombre; vcl.hidden=true; vcq.blur(); };
+    const pick=c=>{ S.vf.cli=c.id; vcli.value=c.id; vcq.value=c.nombre; vcl.hidden=true; vcq.blur(); const vp=document.getElementById('v-pts'); if(vp) vp.textContent=`(tiene ${puntosTxt(puntosDe(c.id).saldo)} pts)`; };
     const nuevo=()=>{ S.ventaClienteNuevo=true; S.vf.cli=''; S.vf.cliNuevo=vcq.value.trim(); render(); document.getElementById('v-cli-nuevo')?.focus(); };
     const show=()=>{ const ws=norm(vcq.value).split(/\s+/).filter(Boolean);
       const hits=todos().filter(c=>{ const n=norm(c.nombre); return ws.every(w=>n.includes(w)); });
@@ -1332,6 +1344,7 @@ function bindApp(){
   const vfe=document.getElementById('v-fecha'); if(vfe) vfe.onchange=()=>S.vf.fecha=vfe.value;
   const vme=document.getElementById('v-medio'); if(vme) vme.onchange=()=>S.vf.medio=vme.value;
   const vcat=document.getElementById('v-cat'); if(vcat) vcat.onchange=()=>S.vf.cat=vcat.checked;
+  const vcj=document.getElementById('v-canje'); if(vcj) vcj.onchange=()=>S.vf.canje=vcj.checked;
   const vde=document.getElementById('v-desc'); if(vde) vde.oninput=()=>{ S.vf.desc=vde.value; refreshTotals(); };
   const vdt=document.getElementById('v-desc-tipo'); if(vdt) vdt.onchange=()=>{ S.vf.descTipo=vdt.value; refreshTotals(); };
   const refreshTotals=()=>{ S.vLines.forEach((l,i)=>{ const el=document.getElementById('vl-sub-'+i); if(el) el.textContent=money(lineTotal(l)); });
@@ -1365,10 +1378,16 @@ function bindApp(){
       const ex=Object.values(S.clients).find(c=>c.nombre.toLowerCase()===nombre.toLowerCase());
       if(ex) cid=ex.id; else { try{ const ref=await S.db.collection('clientes').add({nombre, contacto:'', creado:Date.now(), creadoPor:S.me}); cid=ref.id; }catch(err){ return toast(writeErr(err)); } }
     } else { cid=document.getElementById('v-cli').value; if(!cid){ const t=(document.getElementById('v-cli-q')?.value||'').trim().toLowerCase(); cid=Object.values(S.clients).find(c=>c.nombre.toLowerCase()===t)?.id||''; } if(!cid) return toast('Elegí un cliente de la lista'); }
+    const esCanje=!!document.getElementById('v-canje')?.checked;
+    if(esCanje){
+      if(S.ventaClienteNuevo) return toast('El canje es solo para clientes que ya tienen puntos');
+      const nec=items.reduce((a,x)=>a+x.cant*canjeCosto(x.pid),0); const tiene=puntosDe(cid).saldo;
+      if(nec>tiene) return toast(`${clientName(cid)} tiene ${puntosTxt(tiene)} puntos y el canje necesita ${puntosTxt(nec)}`);
+    }
     const btn=fv.querySelector('button[type=submit]'); btn.disabled=true;
     const now=Date.now(); const pedidoId = items.length>1 ? S.db.collection('ventas').doc().id : null;
     const units=items.reduce((a,x)=>a+x.cant,0);
-    const subT=items.reduce((a,x)=>a+x.cant*x.precio,0); const descT=descDe(subT);
+    const subT=items.reduce((a,x)=>a+x.cant*x.precio,0); const descT=esCanje? subT : descDe(subT);
     // reparte el descuento entre los sabores, proporcional a cada subtotal
     let resto=descT; items.forEach((x,k)=>{ const part = k===items.length-1 ? resto : Math.round(descT*(x.cant*x.precio)/(subT||1)); x.desc=Math.min(part, x.cant*x.precio); resto-=x.desc; });
     let ok=false;
@@ -1376,10 +1395,11 @@ function bindApp(){
       items.forEach((x,k)=>{ const lote=x.vg.lots.find(l=>l.restante>0)||x.vg.lots[0];
         const d={fecha, clienteId:cid, productoId:x.pid, cantidad:x.cant, precioUnit:x.precio, costoUnit:x.vg.costo, loteId:lote.id, medio, vendedor:S.me, creado:now+k};
         if(x.desc>0) d.descuento=x.desc;
+        if(esCanje){ d.canje=true; d.puntos=x.cant*canjeCosto(x.pid); }
         if(deCat) d.catalogo=true;
         if(pedidoId) d.pedidoId=pedidoId; b.set(S.db.collection('ventas').doc(), d); });
       await b.commit(); ok=true; },
-      (items.length>1 ? `Venta guardada: ${items.length} sabores, ${units} u. para ${clientName(cid)}` : `Venta guardada: ${items[0].cant} × ${prodName(items[0].pid)}`) + (descT?` (descuento ${money(descT)})`:''));
+      esCanje ? `Canje guardado: ${units} u. para ${clientName(cid)} (−${puntosTxt(items.reduce((a,x)=>a+x.cant*canjeCosto(x.pid),0))} pts)` : (items.length>1 ? `Venta guardada: ${items.length} sabores, ${units} u. para ${clientName(cid)}` : `Venta guardada: ${items[0].cant} × ${prodName(items[0].pid)}`) + (descT?` (descuento ${money(descT)})`:'') + (puntosVenta({fecha, medio, cantidad:1, precioUnit:subT-descT})?` · +${puntosTxt(Math.floor((subT-descT)/PUNTOS_CADA))} pts`:''));
     if(ok){ S.ventaClienteNuevo=false; S.vLines=[newLine()]; S.vf={fecha, medio}; }
     render();
   };
