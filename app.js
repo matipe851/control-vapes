@@ -103,7 +103,7 @@ const esModeloBC = m => /bc ?pro|ebcreate/i.test(String(m||''));
 const BC_SUF = /\s*\(\s*(bc ?pro|ebcreate)\s*\)\s*$/i;
 // ---------- Programa de puntos ----------
 // 1 punto cada $100 pagados (con descuento aplicado). Cuentan las ventas desde PUNTOS_DESDE. No vencen.
-const PUNTOS_DESDE = '2026-12-08', PUNTOS_CADA = 100, CANJE_BC = 2500, CANJE_IK = 3500;
+const PUNTOS_DESDE = '2026-12-08', PUNTOS_CADA = 100, CANJE_BC = 2650, CANJE_IK = 3500;
 const canjeCosto = pid => { const p=S.prods[pid]; return p && (esModeloBC(p.modelo)||BC_SUF.test(p.sabor)) ? CANJE_BC : CANJE_IK; };
 const puntosVenta = v => (v.canje || v.medio==='Fiado' || !v.fecha || v.fecha<PUNTOS_DESDE) ? 0 : Math.floor(ventaTotal(v)/PUNTOS_CADA);
 function puntosDe(cid){
