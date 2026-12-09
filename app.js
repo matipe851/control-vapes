@@ -921,7 +921,8 @@ async function cargarBlue(force){
 }
 
 // ---------- Asesor financiero ----------
-const ASE_DEF={margen:35, ref:29900, redondeo:500, refModo:'min'};
+const ASE_DEF={margen:35, ref:32990, refBC:26990, redondeo:500, refModo:'min'};
+const ASE_MODS=[['ik','Ice King'],['bc','EBCREATE BC Pro']];
 const MERCADO_URL='https://raw.githubusercontent.com/matipe851/control-vapes/main/precios-mercado.json';
 const MERCADO_RUN='https://github.com/matipe851/control-vapes/actions/workflows/precios-mercado.yml';
 async function cargarMercado(force){
@@ -930,9 +931,12 @@ async function cargarMercado(force){
   catch(e){ console.error(e); S.mercado=S.mercado||null; S.mercErr='No se pudieron leer los precios de mercado.'; }
   S.mercPend=false; scheduleRender();
 }
+const modKey = p => (esModeloBC(p?.modelo) || BC_SUF.test(p?.sabor||'')) ? 'bc' : 'ik';
+// precios de mercado de un modelo (el archivo viejo solo tenía Ice King arriba de todo)
+const mercadoDe = mk => S.mercado?.modelos?.[mk] || (mk==='ik' && S.mercado?.minimo ? S.mercado : null);
 function aseCfg(){ let c={}; try{ c=JSON.parse(ssGet('cv_asesor')||'{}')||{}; }catch(e){} const cfg={...ASE_DEF, ...c};
-  cfg.refManual=cfg.ref;
-  if(cfg.refModo!=='manual' && S.mercado && S.mercado.minimo) cfg.ref = cfg.refModo==='prom' ? S.mercado.promedio : S.mercado.minimo;
+  cfg.manual={ik:Number(cfg.ref)||ASE_DEF.ref, bc:Number(cfg.refBC)||ASE_DEF.refBC};
+  cfg.refDe = mk => { const m=mercadoDe(mk); if(cfg.refModo!=='manual' && m?.minimo) return cfg.refModo==='prom' ? m.promedio : m.minimo; return cfg.manual[mk]; };
   return cfg; }
 const redondear=(v,r)=> r>0 ? Math.round(v/r)*r : Math.round(v);
 const pct = v => (v>=0?'':'−')+Math.abs(Math.round(v*100))+'%';
@@ -940,91 +944,128 @@ function asesor(){
   const cfg=aseCfg(); const t=today(); const blue=S.blue?.prom||0;
   const compras=Object.values(S.compras);
   const usdCompras=compras.filter(c=>Number(c.costoUSD)>0).sort((a,b)=>(b.creado||0)-(a.creado||0));
-  const usdProds=Object.values(S.prods).map(p=>Number(p.costoUSD)).filter(x=>x>0);
-  const usdProm = usdProds.length ? usdProds.reduce((a,b)=>a+b,0)/usdProds.length : usdCompras.length ? usdCompras.slice(0,10).reduce((a,c)=>a+Number(c.costoUSD),0)/Math.min(10,usdCompras.length) : 0;
   const ultTc = usdCompras[0]?.tc || 0;
   const vs30=Object.values(S.ventas).filter(v=>v.fecha && daysBetween(v.fecha,t)>=0 && daysBetween(v.fecha,t)<30);
-  const rows=Object.values(S.prods).map(p=>{
-    const st=Math.max(0,stockOf(p.id));
-    const v30=vs30.filter(v=>v.productoId===p.id).reduce((a,v)=>a+(Number(v.cantidad)||0),0);
-    const porDia=v30/30; const dias= porDia>0 ? Math.round(st/porDia) : null;
-    const vg=variantsOf(p.id).filter(g=>g.restante>0);
-    const precio=(vg[0]&&vg[0].precio)||Number(p.precio)||0;
-    const lots=lotsOf(p.id).filter(l=>l.restante>0);
-    const costoHist = lots.length ? lots.reduce((a,l)=>a+l.costo*l.restante,0)/lots.reduce((a,l)=>a+l.restante,0) : (Number(p.costo)||0);
-    const ultUsd = Number(p.costoUSD) || compras.filter(c=>c.productoId===p.id && Number(c.costoUSD)>0).sort((a,b)=>(b.creado||0)-(a.creado||0))[0]?.costoUSD || usdProm;
-    const costoRepo = (ultUsd && blue) ? Math.round(ultUsd*blue) : (costoHist||Number(p.costo)||0);
-    const margenHoy = precio ? (precio-costoRepo)/precio : null;
-    // precio sugerido: costo de reposición + margen objetivo, ajustado por demanda
-    let base = costoRepo ? costoRepo/(1-cfg.margen/100) : 0;
-    let accion, motivo;
-    const lento = st>0 && (v30===0 || (dias!=null && dias>60));
-    const fuerte = v30>=2 && dias!=null && dias<21;
-    if(!costoRepo){ accion='Falta costo'; motivo='Cargá el costo (en Compras) para poder calcular el precio.'; base=precio; }
-    else if(lento){ base=Math.max(costoRepo*1.12, Math.min(precio||base, base)*0.9); accion='Promo'; motivo = v30===0 ? `No se vendió en 30 días y tenés ${st}. Bajalo para recuperar la plata.` : `Tenés stock para ~${dias} días. Una promo lo mueve más rápido.`; }
-    else if(fuerte){ base=base*1.03; accion='Demanda alta'; motivo=`Se vende rápido (${v30} en 30 días). Aguanta un precio un poco más alto.`; }
-    else { accion='Normal'; motivo=v30?`Rotación normal (${v30} en 30 días).`:'Sin stock ni ventas recientes.'; }
-    if(cfg.ref && !lento && base>cfg.ref*1.08 && costoRepo/(cfg.ref*1.08) < 0.85) base=cfg.ref*1.08; // no irse muy arriba del mercado si igual deja margen
-    const sug = base ? redondear(base, cfg.redondeo) : 0;
-    const dif = precio && sug ? (sug-precio)/precio : 0;
-    const veredicto = !precio ? ['Sin precio','bad'] : !costoRepo ? ['Falta costo','mid'] : margenHoy<0.15 ? ['Margen muy bajo','bad'] : Math.abs(dif)<0.03 ? ['Bien','ok'] : dif>0 ? ['Subir','warn'] : ['Bajar','mid'];
-    return {p, st, v30, dias, precio, costoHist, costoRepo, ultUsd, margenHoy, sug, dif, accion, motivo, veredicto, margenSug: sug? (sug-costoRepo)/sug : null};
-  }).sort((a,b)=>Math.abs(b.dif)-Math.abs(a.dif) || b.v30-a.v30);
-
-  // precio único (todos los sabores valen lo mismo)
-  const conStock=rows.filter(r=>r.st>0);
-  const precios=conStock.map(r=>r.precio).filter(Boolean); const cnt={}; precios.forEach(x=>cnt[x]=(cnt[x]||0)+1);
-  const precioActual = Number(Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0]?.[0]) || Number(Object.values(S.prods)[0]?.precio)||0;
-  const costoGlobal = (usdProm && blue) ? Math.round(usdProm*blue) : (conStock.length ? Math.round(conStock.reduce((a,r)=>a+(r.costoHist||0)*r.st,0)/Math.max(1,conStock.reduce((a,r)=>a+r.st,0))) : 0);
-  const precioObjetivo = costoGlobal ? costoGlobal/(1-cfg.margen/100) : 0;
-  let precioSug = precioObjetivo ? redondear(precioObjetivo, cfg.redondeo) : 0;
-  const margenActual = precioActual&&costoGlobal ? (precioActual-costoGlobal)/precioActual : null;
-  const margenSug = precioSug&&costoGlobal ? (precioSug-costoGlobal)/precioSug : null;
-  const margenRef = cfg.ref&&costoGlobal ? (cfg.ref-costoGlobal)/cfg.ref : null;
-  const difPrecio = precioActual&&precioSug ? (precioSug-precioActual)/precioActual : 0;
-  const unid30 = rows.reduce((a,r)=>a+r.v30,0);
-  const lentos = rows.filter(r=>r.accion==='Promo');
-  const combo = precioActual ? redondear(precioActual*2*0.92, cfg.redondeo) : 0;
-  const comboMargen = combo&&costoGlobal ? (combo-2*costoGlobal)/combo : null;
-  // números del mes
+  const mods={}; const rows=[]; const tips=[];
+  for(const [mk,nombre] of ASE_MODS){
+    const prods=Object.values(S.prods).filter(p=>modKey(p)===mk); if(!prods.length) continue;
+    const ids=new Set(prods.map(p=>p.id)); const ref=cfg.refDe(mk);
+    const usdProds=prods.map(p=>Number(p.costoUSD)).filter(x=>x>0);
+    const usdCm=usdCompras.filter(c=>ids.has(c.productoId));
+    const usdProm = usdProds.length ? usdProds.reduce((a,b)=>a+b,0)/usdProds.length : usdCm.length ? usdCm.slice(0,10).reduce((a,c)=>a+Number(c.costoUSD),0)/Math.min(10,usdCm.length) : 0;
+    const vsM=vs30.filter(v=>ids.has(v.productoId));
+    const mrows=prods.map(p=>{
+      const st=Math.max(0,stockOf(p.id));
+      const v30=vsM.filter(v=>v.productoId===p.id).reduce((a,v)=>a+(Number(v.cantidad)||0),0);
+      const porDia=v30/30; const dias= porDia>0 ? Math.round(st/porDia) : null;
+      const vg=variantsOf(p.id).filter(g=>g.restante>0);
+      const precio=(vg[0]&&vg[0].precio)||Number(p.precio)||0;
+      const lots=lotsOf(p.id).filter(l=>l.restante>0);
+      const costoHist = lots.length ? lots.reduce((a,l)=>a+l.costo*l.restante,0)/lots.reduce((a,l)=>a+l.restante,0) : (Number(p.costo)||0);
+      const ultUsd = Number(p.costoUSD) || usdCm.filter(c=>c.productoId===p.id)[0]?.costoUSD || usdProm;
+      const costoRepo = (ultUsd && blue) ? Math.round(ultUsd*blue) : (costoHist||Number(p.costo)||0);
+      const margenHoy = precio ? (precio-costoRepo)/precio : null;
+      let base = costoRepo ? costoRepo/(1-cfg.margen/100) : 0;
+      let accion, motivo;
+      const lento = st>0 && (v30===0 || (dias!=null && dias>60));
+      const fuerte = v30>=2 && dias!=null && dias<21;
+      if(!costoRepo){ accion='Falta costo'; motivo='Cargá el costo (en Compras) para poder calcular el precio.'; base=precio; }
+      else if(lento){ base=Math.max(costoRepo*1.12, Math.min(precio||base, base)*0.9); accion='Promo'; motivo = v30===0 ? `No se vendió en 30 días y tenés ${st}.` : `Tenés stock para ~${dias} días.`; }
+      else if(fuerte){ base=base*1.03; accion='Demanda alta'; motivo=`Se vende rápido (${v30} en 30 días).`; }
+      else { accion='Normal'; motivo=v30?`Rotación normal (${v30} en 30 días).`:'Sin stock ni ventas recientes.'; }
+      if(ref && !lento && base>ref*1.08 && costoRepo/(ref*1.08) < 0.85) base=ref*1.08;
+      const sug = base ? redondear(base, cfg.redondeo) : 0;
+      return {p, mk, st, v30, dias, precio, costoHist, costoRepo, ultUsd, margenHoy, sug, accion, motivo};
+    });
+    rows.push(...mrows);
+    const conStock=mrows.filter(r=>r.st>0);
+    const precios=(conStock.length?conStock:mrows).map(r=>r.precio).filter(Boolean); const cnt={}; precios.forEach(x=>cnt[x]=(cnt[x]||0)+1);
+    const precioActual = Number(Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0]?.[0]) || 0;
+    const costoGlobal = (usdProm && blue) ? Math.round(usdProm*blue) : (conStock.length ? Math.round(conStock.reduce((a,r)=>a+(r.costoHist||0)*r.st,0)/Math.max(1,conStock.reduce((a,r)=>a+r.st,0))) : 0);
+    const precioSug = costoGlobal ? redondear(costoGlobal/(1-cfg.margen/100), cfg.redondeo) : 0;
+    const margenActual = precioActual&&costoGlobal ? (precioActual-costoGlobal)/precioActual : null;
+    const margenSug = precioSug&&costoGlobal ? (precioSug-costoGlobal)/precioSug : null;
+    const margenRef = ref&&costoGlobal ? (ref-costoGlobal)/ref : null;
+    const difPrecio = precioActual&&precioSug ? (precioSug-precioActual)/precioActual : 0;
+    const unid30 = mrows.reduce((a,r)=>a+r.v30,0);
+    const lentos = mrows.filter(r=>r.accion==='Promo');
+    const combo = precioActual ? redondear(precioActual*2*0.92, cfg.redondeo) : 0;
+    const comboMargen = combo&&costoGlobal ? (combo-2*costoGlobal)/combo : null;
+    const fact=vsM.reduce((a,v)=>a+ventaTotal(v),0), gan=vsM.reduce((a,v)=>a+ventaGanancia(v),0);
+    const stock=conStock.reduce((a,r)=>a+r.st,0);
+    const parado=lentos.reduce((a,r)=>a+r.st*(r.costoHist||0),0);
+    const vsMercado = ref&&precioActual ? (precioActual-ref)/ref : null;
+    const m=mercadoDe(mk);
+    mods[mk]={mk, nombre, ref, refAuto:!!(cfg.refModo!=='manual'&&m?.minimo), mercado:m, usdProm, rows:mrows, precioActual, costoGlobal, precioSug, margenActual, margenSug, margenRef, difPrecio, unid30, lentos, combo, comboMargen, fact, gan, stock, parado, vsMercado, ganUnidad: precioActual&&costoGlobal ? precioActual-costoGlobal : 0};
+    // consejos de este modelo
+    const P=x=>`${nombre}: ${x}`;
+    if(margenActual!=null && margenActual<0.15) tips.push(['bad',P(`con el costo de reponer hoy (${money(costoGlobal)}) y tu precio de ${money(precioActual)}, ganás solo ${pct(margenActual)} por vape. Tenés que subir el precio.`)]);
+    else if(difPrecio>0.03) tips.push(['warn',P(`para llegar a tu margen del ${cfg.margen}% el precio debería ser ${money(precioSug)} (hoy ${money(precioActual)}).${unid30?` Con lo que vendiste en 30 días (${unid30} u.) serían ≈${money((precioSug-precioActual)*unid30)} más de ganancia.`:''}`)]);
+    else if(difPrecio<-0.03) tips.push(['ok',P(`tu precio (${money(precioActual)}) deja más margen que tu objetivo (${pct(margenActual)}).`)]);
+    if(ref && precioActual){
+      if(precioActual>ref*1.05) tips.push(['warn',P(`estás ${pct(vsMercado)} arriba de la tienda online más barata (${money(ref)}). Si te cuesta vender, acercate a ese precio: igual ganarías ${pct(margenRef)}.`)]);
+      else if(precioActual<ref*0.95 && margenRef!=null) tips.push(['ok',P(`estás ${pct(-vsMercado)} debajo de las tiendas online (${money(ref)}). Tenés margen para subir hasta ~${money(redondear(ref*0.97,cfg.redondeo))} y seguir siendo más barato.`)]);
+    }
+    if(precioSug && ref && precioSug>ref*1.03) tips.push(['warn',P(`el precio que necesitás para tu margen (${money(precioSug)}) queda arriba de las tiendas online (${money(ref)}). Negociá el costo con tu proveedor o aceptá un margen menor.`)]);
+    if(parado>0 && lentos.length) tips.push(['warn',P(`tenés ${money(parado)} (a costo) parados en ${lentos.map(r=>r.p.sabor.replace(BC_SUF,'')).join(', ')}. Ofrecé un combo de ${nombre} (2 por ${money(combo)}${comboMargen!=null?`, deja ${pct(comboMargen)}`:''}) y no compres más de esos hasta liquidarlos.`)]);
+    if(!stock && unid30) tips.push(['bad',P(`te quedaste sin stock y vendiste ${unid30} en 30 días. Reponé.`)]);
+  }
+  // comparación entre modelos
+  const mi=mods.ik, mb=mods.bc;
+  if(mi&&mb&&mi.ganUnidad&&mb.ganUnidad){
+    const mejor = mi.margenActual>mb.margenActual ? mi : mb, otro = mejor===mi?mb:mi;
+    tips.push(['mid',`Por vape, un ${mi.nombre} te deja ${money(mi.ganUnidad)} (${pct(mi.margenActual)}) y un ${mb.nombre} ${money(mb.ganUnidad)} (${pct(mb.margenActual)}). En porcentaje rinde más el ${mejor.nombre}${mejor.ganUnidad<otro.ganUnidad?`, pero en plata por unidad gana el ${otro.nombre}`:''}.${mi.unid30+mb.unid30?` En 30 días vendiste ${mi.unid30} ${mi.nombre} y ${mb.unid30} ${mb.nombre}.`:''}`]);
+  }
+  // números del mes (todo junto)
   const fact=vs30.reduce((a,v)=>a+ventaTotal(v),0), gan=vs30.reduce((a,v)=>a+ventaGanancia(v),0);
   const desc=vs30.reduce((a,v)=>a+(Number(v.descuento)||0),0);
   const sinCosto=vs30.filter(v=>!Number(v.costoUnit)).length;
   const capital=rows.reduce((a,r)=>a+r.st*(r.costoHist||0),0), capitalRepo=rows.reduce((a,r)=>a+r.st*(r.costoRepo||0),0);
   const valorVenta=rows.reduce((a,r)=>a+r.st*(r.precio||0),0);
-  const parado=rows.filter(r=>r.accion==='Promo').reduce((a,r)=>a+r.st*(r.costoHist||0),0);
+  const parado=Object.values(mods).reduce((a,m)=>a+m.parado,0);
   const deuda=totalDeuda(); const ds=deudas(); const deudaVieja=ds.filter(o=>o.dias>14).reduce((a,o)=>a+o.total,0);
-
-  // consejos
-  const tips=[];
-  if(blue && ultTc && blue>ultTc*1.01){ const sub=(blue-ultTc)/ultTc; tips.push(['bad',`El dólar blue subió ${pct(sub)} desde tu última compra (${money(ultTc)} → ${money(blue)}). Reponer te sale más caro: revisá el precio de venta.`]); }
-  if(blue && ultTc && blue<ultTc*0.99) tips.push(['ok',`El dólar bajó desde tu última compra (${money(ultTc)} → ${money(blue)}). Buen momento para reponer.`]);
-  if(margenActual!=null && margenActual<0.15) tips.push(['bad',`Con el costo de reponer hoy (${money(costoGlobal)}) y tu precio de ${money(precioActual)}, ganás solo ${pct(margenActual)} por vape. Tenés que subir el precio.`]);
-  else if(difPrecio>0.03) tips.push(['warn',`Para llegar a tu margen del ${cfg.margen}% el precio debería ser ${money(precioSug)} (hoy ${money(precioActual)}). Con tus ventas del mes (${unid30} u.) serían ≈${money((precioSug-precioActual)*unid30)} más de ganancia por mes.`]);
-  else if(difPrecio<-0.03) tips.push(['ok',`Tu precio (${money(precioActual)}) deja más margen que tu objetivo. Si querés vender más, podrías bajar a ${money(precioSug)} y seguir en ${cfg.margen}%.`]);
-  if(cfg.ref && precioSug>cfg.ref*1.03) tips.push(['warn',`El precio que necesitás (${money(precioSug)}) queda arriba de las tiendas online (${money(cfg.ref)}). Conviene negociar el costo con tu proveedor o aceptar un margen menor.`]);
-  if(parado>0 && lentos.length) tips.push(['warn',`Tenés ${money(parado)} (a costo) parados en ${lentos.map(r=>r.p.sabor).join(', ')}. Como no podés bajar el precio de un sabor solo, ofrecé un combo: 2 vapes por ${money(combo)} (uno tiene que ser de estos)${comboMargen!=null?`, sigue dejando ${pct(comboMargen)}`:''}. Y no compres más de esos hasta liquidarlos.`]);
-  if(fact && desc/ (fact+desc) > 0.05) tips.push(['warn',`En 30 días diste ${money(desc)} en descuentos (${pct(desc/(fact+desc))} de lo que hubieras facturado). Ojo que se come el margen.`]);
-  if(deudaVieja>0) tips.push(['bad',`Te deben ${money(deudaVieja)} hace más de 2 semanas. Cobrá antes de seguir fiando.`]); else if(deuda>0) tips.push(['mid',`Tenés ${money(deuda)} en fiado. Mandá recordatorio desde la pestaña Fiado.`]);
-  if(sinCosto) tips.push(['mid',`${sinCosto} venta${sinCosto>1?'s':''} del mes no tienen costo cargado: la ganancia real puede ser menor a la que ves.`]);
-  if(fact && gan/fact>0 && gan/fact < cfg.margen/100 - 0.05) tips.push(['warn',`Tu margen real del mes es ${pct(gan/fact)}, por debajo de tu objetivo de ${cfg.margen}%.`]);
-  if(!tips.length) tips.push(['ok','Todo en orden: precios alineados con tu costo y tu margen objetivo.']);
-  return {cfg, blue, ultTc, usdProm, rows, precioActual, costoGlobal, precioSug, margenActual, margenSug, margenRef, difPrecio, unid30, combo, comboMargen, lentos, fact, gan, desc, capital, capitalRepo, valorVenta, parado, deuda, tips};
+  const g=[];
+  if(blue && ultTc && blue>ultTc*1.01){ const sub=(blue-ultTc)/ultTc; g.push(['bad',`El dólar blue subió ${pct(sub)} desde tu última compra (${money(ultTc)} → ${money(blue)}). Reponer te sale más caro: revisá los precios.`]); }
+  if(blue && ultTc && blue<ultTc*0.99) g.push(['ok',`El dólar bajó desde tu última compra (${money(ultTc)} → ${money(blue)}). Buen momento para reponer.`]);
+  if(fact && desc/(fact+desc) > 0.05) g.push(['warn',`En 30 días diste ${money(desc)} en descuentos (${pct(desc/(fact+desc))} de lo que hubieras facturado). Ojo que se come el margen.`]);
+  if(deudaVieja>0) g.push(['bad',`Te deben ${money(deudaVieja)} hace más de 2 semanas. Cobrá antes de seguir fiando.`]); else if(deuda>0) g.push(['mid',`Tenés ${money(deuda)} en fiado. Mandá recordatorio desde la pestaña Fiado.`]);
+  if(sinCosto) g.push(['mid',`${sinCosto} venta${sinCosto>1?'s':''} del mes no tienen costo cargado: la ganancia real puede ser menor a la que ves.`]);
+  if(fact && gan/fact>0 && gan/fact < cfg.margen/100 - 0.05) g.push(['warn',`Tu margen real del mes es ${pct(gan/fact)}, por debajo de tu objetivo de ${cfg.margen}%.`]);
+  const allTips=[...g, ...tips];
+  if(!allTips.length) allTips.push(['ok','Todo en orden: precios alineados con tu costo y tu margen objetivo.']);
+  return {cfg, blue, ultTc, mods, rows, fact, gan, desc, capital, capitalRepo, valorVenta, parado, deuda, tips:allTips};
 }
 function textoAsesor(a){
-  const L=[`Sos mi asesor financiero para un pequeño negocio de reventa de Elf Bar Ice King 40K en Buenos Aires. Pago la mercadería en dólares (blue). Analizá estos datos y decime qué precio único poner, qué sabores comprar, cuáles liquidar (con combos, no bajando el precio de un sabor) y cómo mejorar la ganancia. Sé concreto y con números.`,
-  ``,`Dólar blue venta hoy: ${a.blue?money(a.blue):'s/d'} · última compra a: ${a.ultTc?money(a.ultTc):'s/d'} · costo promedio US$ ${a.usdProm?a.usdProm.toFixed(2):'s/d'}`,
-  `Precio de referencia del mercado online: ${money(a.cfg.ref)} · margen objetivo ${a.cfg.margen}%`,
-  `Últimos 30 días: facturación ${money(a.fact)}, ganancia ${money(a.gan)}, descuentos ${money(a.desc)}, fiado pendiente ${money(a.deuda)}`,
-  `Stock: ${money(a.capital)} a costo, ${money(a.valorVenta)} a precio de venta`,``,
-  `Todos los sabores se venden al mismo precio: ${money(a.precioActual)}. Costo de reponer hoy: ${money(a.costoGlobal)}. No puedo poner precios distintos por sabor.`,``,
-  `Sabor | stock | vendidas 30d`,
-  ...a.rows.map(r=>`${r.p.sabor} | ${r.st} | ${r.v30}`)];
+  const L=[`Sos mi asesor financiero para un pequeño negocio de reventa de vapes en Buenos Aires: Elf Bar Ice King 40K y EBCREATE BC Pro 40K. Pago la mercadería en dólares (blue). Dentro de cada modelo todos los sabores valen lo mismo, pero cada modelo tiene su precio. Analizá estos datos y decime qué precio poner a cada modelo, qué sabores comprar, cuáles liquidar (con combos) y cómo mejorar la ganancia. Sé concreto y con números.`,
+  ``,`Dólar blue venta hoy: ${a.blue?money(a.blue):'s/d'} · última compra a: ${a.ultTc?money(a.ultTc):'s/d'} · margen objetivo ${a.cfg.margen}%`,
+  `Últimos 30 días (todo): facturación ${money(a.fact)}, ganancia ${money(a.gan)}, descuentos ${money(a.desc)}, fiado pendiente ${money(a.deuda)}`,
+  `Stock: ${money(a.capital)} a costo, ${money(a.valorVenta)} a precio de venta`];
+  for(const m of Object.values(a.mods)){
+    L.push(``,`== ${m.nombre} ==`,`Precio actual ${money(m.precioActual)} · costo de reponer hoy ${money(m.costoGlobal)}${m.usdProm?` (US$ ${m.usdProm.toFixed(2)})`:''} · tiendas online desde ${money(m.ref)}`,
+      `30 días: ${m.unid30} u., facturación ${money(m.fact)}, ganancia ${money(m.gan)}`, `Sabor | stock | vendidas 30d`, ...m.rows.map(r=>`${r.p.sabor} | ${r.st} | ${r.v30}`));
+  }
   return L.join('\n');
 }
 function viewAsesor(){
-  const a=asesor(); const c=a.cfg;
-  return `<section class="panel"><div class="panel-head"><div><h2>Asesor financiero</h2><span class="sub">Analiza tus costos en dólares, el blue de hoy, la rotación de cada sabor y tu margen objetivo.</span></div>
+  const a=asesor(); const c=a.cfg; const M=Object.values(a.mods);
+  const fecha=x=>x?new Date(x).toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'}):'';
+  const bloque=m=>`<section class="panel"><div class="panel-head"><div><h2>Precio de venta · ${esc(m.nombre)}</h2><span class="sub">Todos los sabores de ${esc(m.nombre)} al mismo precio. Calculado con el costo de reponer hoy (US$ × blue) + tu margen objetivo</span></div></div>
+    <section class="kpis">
+      <div class="kpi"><span class="l">Precio actual</span><span class="v num">${m.precioActual?money(m.precioActual):'—'}</span><span class="h">${m.margenActual!=null?`margen hoy ${pct(m.margenActual)} · ${money(m.ganUnidad)} por vape`:'cargá costos'}</span></div>
+      <div class="kpi"><span class="l">Costo de reponer hoy</span><span class="v num">${m.costoGlobal?money(m.costoGlobal):'—'}</span><span class="h">${m.usdProm&&a.blue?`US$ ${m.usdProm.toFixed(2)} × ${money(a.blue)}`:'según costos en pesos'}</span></div>
+      <div class="kpi"><span class="l">Precio sugerido</span><span class="v num" style="color:var(--accent)">${m.precioSug?money(m.precioSug):'—'}</span><span class="h">${m.margenSug!=null?`margen ${pct(m.margenSug)}${m.difPrecio?` · ${m.difPrecio>0?'+':''}${pct(m.difPrecio)} vs hoy`:''}`:''}</span></div>
+      <div class="kpi"><span class="l">Tiendas online${m.refAuto?(c.refModo==='prom'?' (promedio)':' (más barata)'):' (manual)'}</span><span class="v num">${m.ref?money(m.ref):'—'}</span><span class="h">${m.vsMercado!=null?`estás ${m.vsMercado>=0?pct(m.vsMercado)+' arriba':pct(-m.vsMercado)+' abajo'}${m.margenRef!=null?` · a ese precio ganarías ${pct(m.margenRef)}`:''}`:''}</span></div>
+    </section>
+    <section class="kpis">
+      <div class="kpi"><span class="l">Vendidas 30 días</span><span class="v num">${m.unid30}</span><span class="h">${m.fact?`${money(m.fact)} facturados`:'sin ventas'}</span></div>
+      <div class="kpi"><span class="l">Ganancia 30 días</span><span class="v num">${money(m.gan)}</span><span class="h">${m.fact?`margen real ${pct(m.gan/m.fact)}`:''}</span></div>
+      <div class="kpi"><span class="l">Stock</span><span class="v num">${m.stock}</span><span class="h">${m.rows.filter(r=>r.st>0).length} sabores</span></div>
+    </section>
+    ${m.mercado?.tiendas?.length?`<div class="split"><span class="sub">Tiendas:</span>${m.mercado.tiendas.map(t=>`<a class="pill mid" style="text-decoration:none" href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.tienda)} · ${money(t.precio)}</a>`).join('')}</div>`:`<p class="sub">Todavía no hay precios de tiendas guardados para ${esc(m.nombre)}${c.refModo!=='manual'?': se usa el precio manual de Ajustes':''}.</p>`}
+    ${m.precioSug && m.precioSug!==m.precioActual?`<div class="split"><button class="btn" data-ase-all data-mod="${m.mk}" data-v="${m.precioSug}">Poner ${money(m.precioSug)} a todos los ${esc(m.nombre)}</button>${m.ref&&m.ref!==m.precioSug&&m.ref!==m.precioActual?`<button class="btn ghost" data-ase-all data-mod="${m.mk}" data-v="${m.ref}">Usar precio de mercado (${money(m.ref)})</button>`:''}</div>
+    <p class="sub">Cambia el precio de todo el stock de ${esc(m.nombre)} y de sus próximas reposiciones. El catálogo se actualiza solo.</p>`:`<p class="note">El precio de ${esc(m.nombre)} ya está en el sugerido.</p>`}
+  </section>`;
+  return `<section class="panel"><div class="panel-head"><div><h2>Asesor financiero</h2><span class="sub">Analiza por separado Ice King y EBCREATE: costos en dólares, el blue de hoy, precios de las tiendas online, la rotación de cada sabor y tu margen objetivo.</span></div>
     <span class="sub">${a.blue?`Blue venta hoy <b>${money(a.blue)}</b>`:(S.blueErr||'Buscando cotización…')}</span></div>
     <section class="kpis">
       <div class="kpi"><span class="l">Ganancia 30 días</span><span class="v num">${money(a.gan)}</span><span class="h">${a.fact?`margen real ${pct(a.gan/a.fact)} · objetivo ${c.margen}%`:'sin ventas'}</span></div>
@@ -1036,36 +1077,27 @@ function viewAsesor(){
   <section class="panel"><h2>Lo que te recomiendo</h2>
     <div style="display:grid;gap:8px">${a.tips.map(([k,txt])=>`<div class="note" style="border-left:3px solid var(--${k==='mid'?'accent':k});color:var(--fg)">${esc(txt)}</div>`).join('')}</div>
   </section>
-  <section class="panel"><div class="panel-head"><div><h2>Precio de venta</h2><span class="sub">Un solo precio para todos los sabores, calculado con el costo de reponer hoy (US$ × blue) + tu margen objetivo</span></div></div>
-    <section class="kpis">
-      <div class="kpi"><span class="l">Precio actual</span><span class="v num">${a.precioActual?money(a.precioActual):'—'}</span><span class="h">${a.margenActual!=null?`margen hoy ${pct(a.margenActual)}`:'cargá costos'}</span></div>
-      <div class="kpi"><span class="l">Costo de reponer hoy</span><span class="v num">${a.costoGlobal?money(a.costoGlobal):'—'}</span><span class="h">${a.usdProm&&a.blue?`US$ ${a.usdProm.toFixed(2)} × ${money(a.blue)}`:'según costos en pesos'}</span></div>
-      <div class="kpi"><span class="l">Precio sugerido</span><span class="v num" style="color:var(--accent)">${a.precioSug?money(a.precioSug):'—'}</span><span class="h">${a.margenSug!=null?`margen ${pct(a.margenSug)}${a.difPrecio?` · ${a.difPrecio>0?'+':''}${pct(a.difPrecio)} vs hoy`:''}`:''}</span></div>
-      <div class="kpi"><span class="l">Tiendas online${a.cfg.refModo!=='manual'&&S.mercado?(a.cfg.refModo==='prom'?' (promedio)':' (más barato)'):''}</span><span class="v num">${money(a.cfg.ref)}</span><span class="h">${a.margenRef!=null?`con ese precio ganarías ${pct(a.margenRef)}`:''}</span></div>
-    </section>
-    ${a.precioSug && a.precioSug!==a.precioActual?`<div class="split"><button class="btn" data-ase-all data-v="${a.precioSug}">Poner ${money(a.precioSug)} a todos los sabores</button>${a.cfg.ref&&a.cfg.ref!==a.precioSug?`<button class="btn ghost" data-ase-all data-v="${a.cfg.ref}">Usar precio de mercado (${money(a.cfg.ref)})</button>`:''}</div>
-    <p class="sub">Cambia el precio de todo el stock y de las próximas reposiciones. El catálogo y el mensaje de WhatsApp se actualizan solos.</p>`:'<p class="note">Tu precio ya está en el sugerido.</p>'}
-  </section>
-  <section class="panel"><div class="panel-head"><div><h2>Análisis por sabor</h2><span class="sub">Qué hacer con cada uno (el precio es el mismo para todos)</span></div></div>
-    <div class="tbl-wrap"><table><thead><tr><th>Sabor</th><th class="r">Stock</th><th class="r">Vend. 30d</th><th class="r">Alcanza</th><th>Qué hacer</th></tr></thead><tbody>
-    ${a.rows.slice().sort((x,y)=>y.v30-x.v30||y.st-x.st).map(r=>{ const k = r.accion==='Promo'?['Liquidar con combo','warn']: r.accion==='Demanda alta'?['Se vende rápido','ok']: r.st===0&&r.v30?['Reponer','bad']: r.st===0?['Sin stock','mid']:['Normal','mid'];
-      const txt = r.accion==='Promo'? r.motivo.replace(/ Bajalo para recuperar la plata\.| Una promo lo mueve más rápido\./,' Metelo en un combo y no compres más por ahora.') : r.accion==='Demanda alta'? 'Es de los que más salen: que no te falte.' : r.st===0&&r.v30? 'Se vendió y no te queda: reponelo.' : r.motivo;
-      return `<tr><td><b>${esc(r.p.sabor)}</b></td><td class="r num">${r.st}</td><td class="r num">${r.v30}</td><td class="r num">${r.dias!=null?r.dias+' d':'—'}</td><td><span class="pill ${k[1]}">${k[0]}</span> <span class="sub">${esc(txt)}</span></td></tr>`; }).join('')}
+  ${M.map(bloque).join('')}
+  <section class="panel"><div class="panel-head"><div><h2>Análisis por sabor</h2><span class="sub">Qué hacer con cada uno, separado por modelo</span></div></div>
+    <div class="tbl-wrap"><table><thead><tr><th>Sabor</th><th>Modelo</th><th class="r">Stock</th><th class="r">Vend. 30d</th><th class="r">Alcanza</th><th>Qué hacer</th></tr></thead><tbody>
+    ${M.flatMap(m=>m.rows.slice().sort((x,y)=>y.v30-x.v30||y.st-x.st)).map(r=>{ const k = r.accion==='Promo'?['Liquidar con combo','warn']: r.accion==='Demanda alta'?['Se vende rápido','ok']: r.st===0&&r.v30?['Reponer','bad']: r.st===0?['Sin stock','mid']:['Normal','mid'];
+      const txt = r.accion==='Promo'? r.motivo+' Metelo en un combo y no compres más por ahora.' : r.accion==='Demanda alta'? 'Es de los que más salen: que no te falte.' : r.st===0&&r.v30? 'Se vendió y no te queda: reponelo.' : r.motivo;
+      return `<tr><td><b>${esc(r.p.sabor.replace(BC_SUF,''))}</b></td><td><span class="pill ${r.mk==='bc'?'mid':'ok'}">${r.mk==='bc'?'EBCREATE':'Ice King'}</span></td><td class="r num">${r.st}</td><td class="r num">${r.v30}</td><td class="r num">${r.dias!=null?r.dias+' d':'—'}</td><td><span class="pill ${k[1]}">${k[0]}</span> <span class="sub">${esc(txt)}</span></td></tr>`; }).join('')}
     </tbody></table></div>
   </section>
   <section class="panel"><h2>Ajustes del asesor</h2>
     <form class="form" id="f-ase">
       <label>Margen objetivo (%)<input type="number" id="ase-m" min="5" max="80" value="${c.margen}"></label>
       <label>Precio de mercado<select id="ase-modo"><option value="min" ${c.refModo==='min'?'selected':''}>Automático: el más barato</option><option value="prom" ${c.refModo==='prom'?'selected':''}>Automático: promedio de tiendas</option><option value="manual" ${c.refModo==='manual'?'selected':''}>Lo pongo yo</option></select></label>
-      <label>Precio manual ($)<input type="number" id="ase-r" min="0" step="100" value="${c.refManual}" ${c.refModo!=='manual'?'disabled':''}></label>
+      <label>Precio manual Ice King ($)<input type="number" id="ase-r" min="0" step="100" value="${c.manual.ik}"></label>
+      <label>Precio manual EBCREATE ($)<input type="number" id="ase-rbc" min="0" step="100" value="${c.manual.bc}"></label>
       <label>Redondear a<select id="ase-red">${[100,500,1000].map(n=>`<option value="${n}" ${c.redondeo===n?'selected':''}>$${n}</option>`).join('')}</select></label>
       <button class="btn ghost" type="submit">Guardar ajustes</button>
     </form>
-    <p class="sub">Margen = lo que te queda de cada venta sobre el precio.</p>
+    <p class="sub">Margen = lo que te queda de cada venta sobre el precio. Los precios manuales se usan cuando elegís "Lo pongo yo" o cuando no hay precios de tiendas guardados para ese modelo.</p>
     <div class="note" style="color:var(--fg);display:grid;gap:8px">
-      <div class="panel-head"><b>Precios de mercado</b><span class="sub">${S.mercado?.actualizado?`actualizado ${new Date(S.mercado.actualizado).toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'})}`:(S.mercErr||'cargando…')}</span></div>
-      ${S.mercado?.tiendas?.length?`<div class="split">${S.mercado.tiendas.map(t=>`<a class="pill mid" style="text-decoration:none" href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.tienda)} · ${money(t.precio)}</a>`).join('')}</div>
-      <span class="sub">Más barato ${money(S.mercado.minimo)} · promedio ${money(S.mercado.promedio)}${(S.mercado.historial||[]).length>1?(()=>{const h=S.mercado.historial; const a=h[h.length-2].minimo, b=h[h.length-1].minimo; return a&&b&&a!==b?` · ${b>a?'subió':'bajó'} ${pct(Math.abs(b-a)/a)} desde el ${h[h.length-2].fecha.slice(8,10)}/${h[h.length-2].fecha.slice(5,7)}`:'';})():''}</span>`:''}
+      <div class="panel-head"><b>Precios de mercado</b><span class="sub">${S.mercado?.actualizado?`actualizado ${fecha(S.mercado.actualizado)}`:(S.mercErr||'cargando…')}</span></div>
+      ${ASE_MODS.map(([mk,n])=>{ const m=mercadoDe(mk); return m?.minimo?`<span class="sub"><b>${n}:</b> más barato ${money(m.minimo)} · promedio ${money(m.promedio)} (${(m.tiendas||[]).length} tienda${(m.tiendas||[]).length===1?'':'s'})</span>`:`<span class="sub"><b>${n}:</b> sin datos todavía</span>`; }).join('')}
       <span class="sub">Se buscan solos todos los días a las 8:47. Para buscarlos ya: tocá "Buscar ahora", en GitHub tocá <b>Run workflow</b> → <b>Run workflow</b>, esperá ~1 minuto y volvé a tocar "Recargar".</span>
       <div class="split"><a class="btn ghost sm" href="${MERCADO_RUN}" target="_blank" rel="noopener" style="text-decoration:none">Buscar ahora</a><button type="button" class="btn ghost sm" data-merc-reload>Recargar</button></div>
     </div>
@@ -1338,12 +1370,11 @@ function bindApp(){
     if(!num) return toast('Ese número no parece un celular válido');
     save(()=>S.db.doc('catalogo/actual').set({telefono:num, telefonoTxt:txt, titulo:document.getElementById('cat-tit').value.trim()||MSG_HEADER, promo:document.getElementById('cat-promo').value.trim(), promoBC:document.getElementById('cat-promo-bc').value.trim(), activo:document.getElementById('cat-act').checked, items:catalogoItems(), actualizado:Date.now()},{merge:true}), 'Catálogo publicado'); };
   if(S.tab==='asesor'){ cargarBlue(); cargarMercado(); }
-  q('[data-ase-all]',b=>b.onclick=async()=>{ const v=Number(b.dataset.v); if(!(v>0)) return; const ids=Object.keys(S.prods);
-    await save(async()=>{ for(const id of ids) await aplicarPrecio(id, v); }, `Precio ${money(v)} aplicado a los ${ids.length} sabores`); });
+  q('[data-ase-all]',b=>b.onclick=async()=>{ const v=Number(b.dataset.v); if(!(v>0)) return; const mk=b.dataset.mod; const ids=Object.values(S.prods).filter(p=>!mk||modKey(p)===mk).map(p=>p.id);
+    await save(async()=>{ for(const id of ids) await aplicarPrecio(id, v); }, `Precio ${money(v)} aplicado a ${ids.length} sabores${mk?` de ${mk==='bc'?'EBCREATE':'Ice King'}`:''}`); });
   q('[data-ase-copy]',b=>b.onclick=async()=>{ try{ await navigator.clipboard.writeText(textoAsesor(asesor())); toast('Datos copiados: pegalos en Claude'); }catch(e){ toast('No se pudo copiar'); } });
   const fase=document.getElementById('f-ase'); if(fase) fase.onsubmit=e=>{ e.preventDefault();
-    ssSet('cv_asesor', JSON.stringify({margen:Math.min(80,Math.max(5,Number(document.getElementById('ase-m').value)||35)), ref:Number(document.getElementById('ase-r').value)||aseCfg().refManual||0, refModo:document.getElementById('ase-modo').value, redondeo:Number(document.getElementById('ase-red').value)||500})); toast('Ajustes guardados'); render(); };
-  const amod=document.getElementById('ase-modo'); if(amod) amod.onchange=()=>{ const r=document.getElementById('ase-r'); if(r) r.disabled = amod.value!=='manual'; };
+    ssSet('cv_asesor', JSON.stringify({margen:Math.min(80,Math.max(5,Number(document.getElementById('ase-m').value)||35)), ref:Number(document.getElementById('ase-r').value)||ASE_DEF.ref, refBC:Number(document.getElementById('ase-rbc').value)||ASE_DEF.refBC, refModo:document.getElementById('ase-modo').value, redondeo:Number(document.getElementById('ase-red').value)||500})); toast('Ajustes guardados'); render(); };
   q('[data-merc-reload]',b=>b.onclick=()=>{ toast('Buscando precios guardados…'); cargarMercado(true); });
   q('[data-cli-goedit]',b=>b.onclick=()=>{ S.tab='clientes'; ssSet('cv_tab','clientes'); S.editCli=b.dataset.cliGoedit; render(); document.getElementById('ec-contacto')?.focus(); });
   document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{ S.tab=b.dataset.tab; S.confirm=null; S.editCli=null; ssSet('cv_tab',S.tab); render(); window.scrollTo(0,0); });

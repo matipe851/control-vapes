@@ -280,5 +280,320 @@
    "minimo": 32990,
    "promedio": 33445
   }
- ]
+ ],
+ "modelos": {
+  "ik": {
+   "actualizado": "2026-12-08T22:37:27Z",
+   "minimo": 32990,
+   "promedio": 33445,
+   "tiendas": [
+    {
+     "tienda": "Cloud Imports",
+     "url": "https://cloudimports.com.ar/productos/elfbar-ice-king-40000-grape-ice/",
+     "precio": 33900
+    },
+    {
+     "tienda": "Goat Vape",
+     "url": "https://goatvape.com.ar/categoria-producto/elfbar/elfbar-ice-king-40k/",
+     "precio": 32990
+    }
+   ],
+   "historial": [
+    {
+     "fecha": "2026-10-15",
+     "minimo": 29900,
+     "promedio": 30597
+    },
+    {
+     "fecha": "2026-10-16",
+     "minimo": 29900,
+     "promedio": 30945
+    },
+    {
+     "fecha": "2026-10-17",
+     "minimo": 31990,
+     "promedio": 32445
+    },
+    {
+     "fecha": "2026-10-18",
+     "minimo": 31990,
+     "promedio": 32445
+    },
+    {
+     "fecha": "2026-10-19",
+     "minimo": 31990,
+     "promedio": 32445
+    },
+    {
+     "fecha": "2026-10-20",
+     "minimo": 31990,
+     "promedio": 32445
+    },
+    {
+     "fecha": "2026-10-21",
+     "minimo": 31990,
+     "promedio": 32445
+    },
+    {
+     "fecha": "2026-10-22",
+     "minimo": 31990,
+     "promedio": 32445
+    },
+    {
+     "fecha": "2026-10-23",
+     "minimo": 31990,
+     "promedio": 32445
+    },
+    {
+     "fecha": "2026-10-24",
+     "minimo": 32900,
+     "promedio": 32900
+    },
+    {
+     "fecha": "2026-10-25",
+     "minimo": 31990,
+     "promedio": 32445
+    },
+    {
+     "fecha": "2026-10-26",
+     "minimo": 31990,
+     "promedio": 32445
+    },
+    {
+     "fecha": "2026-10-27",
+     "minimo": 32900,
+     "promedio": 32900
+    },
+    {
+     "fecha": "2026-10-28",
+     "minimo": 31990,
+     "promedio": 32445
+    },
+    {
+     "fecha": "2026-10-29",
+     "minimo": 31990,
+     "promedio": 32445
+    },
+    {
+     "fecha": "2026-10-30",
+     "minimo": 31990,
+     "promedio": 32445
+    },
+    {
+     "fecha": "2026-10-31",
+     "minimo": 31990,
+     "promedio": 32445
+    },
+    {
+     "fecha": "2026-11-01",
+     "minimo": 31990,
+     "promedio": 32445
+    },
+    {
+     "fecha": "2026-11-02",
+     "minimo": 31990,
+     "promedio": 32445
+    },
+    {
+     "fecha": "2026-11-03",
+     "minimo": 31990,
+     "promedio": 32445
+    },
+    {
+     "fecha": "2026-11-04",
+     "minimo": 31990,
+     "promedio": 33445
+    },
+    {
+     "fecha": "2026-11-05",
+     "minimo": 31990,
+     "promedio": 33445
+    },
+    {
+     "fecha": "2026-11-06",
+     "minimo": 32990,
+     "promedio": 34740
+    },
+    {
+     "fecha": "2026-11-07",
+     "minimo": 32990,
+     "promedio": 34740
+    },
+    {
+     "fecha": "2026-11-08",
+     "minimo": 32990,
+     "promedio": 34740
+    },
+    {
+     "fecha": "2026-11-09",
+     "minimo": 32990,
+     "promedio": 34740
+    },
+    {
+     "fecha": "2026-11-10",
+     "minimo": 32990,
+     "promedio": 34740
+    },
+    {
+     "fecha": "2026-11-11",
+     "minimo": 32990,
+     "promedio": 34740
+    },
+    {
+     "fecha": "2026-11-12",
+     "minimo": 32990,
+     "promedio": 34740
+    },
+    {
+     "fecha": "2026-11-13",
+     "minimo": 32990,
+     "promedio": 34740
+    },
+    {
+     "fecha": "2026-11-14",
+     "minimo": 32990,
+     "promedio": 34740
+    },
+    {
+     "fecha": "2026-11-15",
+     "minimo": 32900,
+     "promedio": 32945
+    },
+    {
+     "fecha": "2026-11-16",
+     "minimo": 32900,
+     "promedio": 32945
+    },
+    {
+     "fecha": "2026-11-17",
+     "minimo": 32990,
+     "promedio": 33445
+    },
+    {
+     "fecha": "2026-11-18",
+     "minimo": 32990,
+     "promedio": 33445
+    },
+    {
+     "fecha": "2026-11-19",
+     "minimo": 32990,
+     "promedio": 33445
+    },
+    {
+     "fecha": "2026-11-20",
+     "minimo": 32990,
+     "promedio": 33445
+    },
+    {
+     "fecha": "2026-11-21",
+     "minimo": 32990,
+     "promedio": 33445
+    },
+    {
+     "fecha": "2026-11-22",
+     "minimo": 32990,
+     "promedio": 33445
+    },
+    {
+     "fecha": "2026-11-23",
+     "minimo": 32990,
+     "promedio": 33445
+    },
+    {
+     "fecha": "2026-11-24",
+     "minimo": 32990,
+     "promedio": 33445
+    },
+    {
+     "fecha": "2026-11-25",
+     "minimo": 32990,
+     "promedio": 33445
+    },
+    {
+     "fecha": "2026-11-26",
+     "minimo": 32990,
+     "promedio": 33445
+    },
+    {
+     "fecha": "2026-11-27",
+     "minimo": 32990,
+     "promedio": 33445
+    },
+    {
+     "fecha": "2026-11-28",
+     "minimo": 32990,
+     "promedio": 33445
+    },
+    {
+     "fecha": "2026-11-29",
+     "minimo": 32990,
+     "promedio": 33445
+    },
+    {
+     "fecha": "2026-12-01",
+     "minimo": 32990,
+     "promedio": 33445
+    },
+    {
+     "fecha": "2026-12-02",
+     "minimo": 32990,
+     "promedio": 33445
+    },
+    {
+     "fecha": "2026-12-03",
+     "minimo": 32990,
+     "promedio": 33445
+    },
+    {
+     "fecha": "2026-12-04",
+     "minimo": 32990,
+     "promedio": 33445
+    },
+    {
+     "fecha": "2026-12-05",
+     "minimo": 32990,
+     "promedio": 33445
+    },
+    {
+     "fecha": "2026-12-06",
+     "minimo": 32990,
+     "promedio": 33445
+    },
+    {
+     "fecha": "2026-12-08",
+     "minimo": 32990,
+     "promedio": 33445
+    }
+   ]
+  },
+  "bc": {
+   "actualizado": "2026-12-09T20:45:17Z",
+   "minimo": 26990,
+   "promedio": 28413,
+   "tiendas": [
+    {
+     "tienda": "Goat Vape",
+     "url": "https://goatvape.com.ar/producto/elfbar-ebcreate-bc-pro-40k-golden-berry/",
+     "precio": 26990
+    },
+    {
+     "tienda": "Dark Vape",
+     "url": "https://darkvape.shop/tienda/vapes-descartables/mas-de-20000-puffs/elfbar-ebcreate-bc-pro-40k/",
+     "precio": 28800
+    },
+    {
+     "tienda": "Calvape",
+     "url": "https://calvapetienda.com/tienda/vape-desechable-elfbar-ebcreate-bc-pro-black-mint-40k-puffs-cybertech-autofill/",
+     "precio": 29450
+    }
+   ],
+   "historial": [
+    {
+     "fecha": "2026-12-09",
+     "minimo": 26990,
+     "promedio": 28413
+    }
+   ]
+  }
+ }
 }
