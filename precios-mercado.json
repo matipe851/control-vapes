@@ -1,5 +1,5 @@
 {
- "actualizado": "2026-12-08T22:37:27Z",
+ "actualizado": "2026-12-09T20:46:25Z",
  "minimo": 32990,
  "promedio": 33445,
  "tiendas": [
@@ -279,11 +279,16 @@
    "fecha": "2026-12-08",
    "minimo": 32990,
    "promedio": 33445
+  },
+  {
+   "fecha": "2026-12-09",
+   "minimo": 32990,
+   "promedio": 33445
   }
  ],
  "modelos": {
   "ik": {
-   "actualizado": "2026-12-08T22:37:27Z",
+   "actualizado": "2026-12-09T20:46:25Z",
    "minimo": 32990,
    "promedio": 33445,
    "tiendas": [
@@ -563,13 +568,18 @@
      "fecha": "2026-12-08",
      "minimo": 32990,
      "promedio": 33445
+    },
+    {
+     "fecha": "2026-12-09",
+     "minimo": 32990,
+     "promedio": 33445
     }
    ]
   },
   "bc": {
-   "actualizado": "2026-12-09T20:45:17Z",
+   "actualizado": "2026-12-09T20:46:25Z",
    "minimo": 26990,
-   "promedio": 28413,
+   "promedio": 28963,
    "tiendas": [
     {
      "tienda": "Goat Vape",
@@ -584,14 +594,14 @@
     {
      "tienda": "Calvape",
      "url": "https://calvapetienda.com/tienda/vape-desechable-elfbar-ebcreate-bc-pro-black-mint-40k-puffs-cybertech-autofill/",
-     "precio": 29450
+     "precio": 31100
     }
    ],
    "historial": [
     {
      "fecha": "2026-12-09",
      "minimo": 26990,
-     "promedio": 28413
+     "promedio": 28963
     }
    ]
   }
