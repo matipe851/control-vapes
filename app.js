@@ -957,7 +957,13 @@ function asesor(){
     const mrows=prods.map(p=>{
       const st=Math.max(0,stockOf(p.id));
       const v30=vsM.filter(v=>v.productoId===p.id).reduce((a,v)=>a+(Number(v.cantidad)||0),0);
-      const porDia=v30/30; const dias= porDia>0 ? Math.round(st/porDia) : null;
+      // última reposición (o alta del sabor): el ritmo se mide desde ahí si fue hace menos de 30 días
+      const ultCompra = compras.filter(c=>c.productoId===p.id && c.fecha).map(c=>c.fecha).sort().pop() || (p.creado? new Date(p.creado).toISOString().slice(0,10) : '');
+      const hace = ultCompra ? Math.max(0, daysBetween(ultCompra, t)) : null;
+      const ventana = hace!=null && hace<30 ? Math.max(1, hace+1) : 30;
+      const vDesde = ventana<30 ? vsM.filter(v=>v.productoId===p.id && v.fecha>=ultCompra).reduce((a,v)=>a+(Number(v.cantidad)||0),0) : v30;
+      const porDia=vDesde/ventana; const dias= porDia>0 ? Math.round(st/porDia) : null;
+      const recien = st>0 && hace!=null && hace<14;
       const vg=variantsOf(p.id).filter(g=>g.restante>0);
       const precio=(vg[0]&&vg[0].precio)||Number(p.precio)||0;
       const lots=lotsOf(p.id).filter(l=>l.restante>0);
@@ -967,15 +973,16 @@ function asesor(){
       const margenHoy = precio ? (precio-costoRepo)/precio : null;
       let base = costoRepo ? costoRepo/(1-cfg.margen/100) : 0;
       let accion, motivo;
-      const lento = st>0 && (v30===0 || (dias!=null && dias>60));
+      const lento = !recien && st>0 && (vDesde===0 || (dias!=null && dias>60));
       const fuerte = v30>=2 && dias!=null && dias<21;
       if(!costoRepo){ accion='Falta costo'; motivo='Cargá el costo (en Compras) para poder calcular el precio.'; base=precio; }
-      else if(lento){ base=Math.max(costoRepo*1.12, Math.min(precio||base, base)*0.9); accion='Promo'; motivo = v30===0 ? `No se vendió en 30 días y tenés ${st}.` : `Tenés stock para ~${dias} días.`; }
+      else if(lento){ base=Math.max(costoRepo*1.12, Math.min(precio||base, base)*0.9); accion='Promo'; motivo = vDesde===0 ? (ventana<30?`No se vendió desde que lo compraste hace ${hace} días y tenés ${st}.`:`No se vendió en 30 días y tenés ${st}.`) : `Tenés stock para ~${dias} días.`; }
+      else if(recien){ accion='Recién comprado'; motivo = hace===0 ? `Lo compraste hoy${vDesde?` y ya vendiste ${vDesde}`:''}. Todavía es pronto para saber cómo rota.` : `Lo compraste hace ${hace} día${hace===1?'':'s'}${vDesde?` y ya vendiste ${vDesde}`:''}. Todavía es pronto para saber cómo rota.`; }
       else if(fuerte){ base=base*1.03; accion='Demanda alta'; motivo=`Se vende rápido (${v30} en 30 días).`; }
       else { accion='Normal'; motivo=v30?`Rotación normal (${v30} en 30 días).`:'Sin stock ni ventas recientes.'; }
       if(ref && !lento && base>ref*1.08 && costoRepo/(ref*1.08) < 0.85) base=ref*1.08;
       const sug = base ? redondear(base, cfg.redondeo) : 0;
-      return {p, mk, st, v30, dias, precio, costoHist, costoRepo, ultUsd, margenHoy, sug, accion, motivo};
+      return {p, mk, st, v30, dias, hace, recien, precio, costoHist, costoRepo, ultUsd, margenHoy, sug, accion, motivo};
     });
     rows.push(...mrows);
     const conStock=mrows.filter(r=>r.st>0);
@@ -1084,7 +1091,7 @@ function viewAsesor(){
   ${M.map(bloque).join('')}
   <section class="panel"><div class="panel-head"><div><h2>Análisis por sabor</h2><span class="sub">Qué hacer con cada uno, separado por modelo</span></div></div>
     <div class="tbl-wrap"><table><thead><tr><th>Sabor</th><th>Modelo</th><th class="r">Stock</th><th class="r">Vend. 30d</th><th class="r">Alcanza</th><th>Qué hacer</th></tr></thead><tbody>
-    ${M.flatMap(m=>m.rows.slice().sort((x,y)=>y.v30-x.v30||y.st-x.st)).map(r=>{ const k = r.st===0&&r.v30?['Reponer','bad']: r.accion==='Promo'?['Liquidar con combo','warn']: r.accion==='Demanda alta'?['Se vende rápido','ok']: r.st===0?['Sin stock','mid']:['Normal','mid'];
+    ${M.flatMap(m=>m.rows.slice().sort((x,y)=>y.v30-x.v30||y.st-x.st)).map(r=>{ const k = r.st===0&&r.v30?['Reponer','bad']: r.accion==='Recién comprado'?['Recién comprado','mid']: r.accion==='Promo'?['Liquidar con combo','warn']: r.accion==='Demanda alta'?['Se vende rápido','ok']: r.st===0?['Sin stock','mid']:['Normal','mid'];
       const txt = r.st===0&&r.v30? `Vendiste ${r.v30} en 30 días y no te queda: reponelo${r.v30>=5?' primero, es de los que más salen':''}.` : r.accion==='Promo'? r.motivo+' Metelo en un combo y no compres más por ahora.' : r.accion==='Demanda alta'? 'Es de los que más salen: que no te falte.' : r.motivo;
       return `<tr><td><b>${esc(r.p.sabor.replace(BC_SUF,''))}</b></td><td><span class="pill ${r.mk==='bc'?'mid':'ok'}">${r.mk==='bc'?'EBCREATE':'Ice King'}</span></td><td class="r num">${r.st}</td><td class="r num">${r.v30}</td><td class="r num">${r.dias!=null&&r.st>0?r.dias+' d':'—'}</td><td><span class="pill ${k[1]}">${k[0]}</span> <span class="sub">${esc(txt)}</span></td></tr>`; }).join('')}
     </tbody></table></div>
