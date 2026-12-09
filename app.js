@@ -619,7 +619,7 @@ function viewLogin(){
 function viewShell(allReady){
   const me=S.users[S.me]; const admin=me?.rol==='admin';
   const tabs=[['resumen','Resumen'],['ventas','Ventas'],['stock','Stock'],['clientes','Clientes'],['compras','Compras'],['fiado','Fiado'],['sabores','Clientes × sabor']];
-  if(admin) tabs.push(['caja','Cuenta'],['asesor','Asesor'],['catalogo','Catálogo'],['sorteo','Sorteo'],['usuarios','Usuarios']);
+  if(admin) tabs.push(['caja','Cuenta'],['asesor','Asesor'],['catalogo','Catálogo'],['usuarios','Usuarios']);
   tabs.push(['cuenta','Mi cuenta']);
   if(!tabs.some(t=>t[0]===S.tab)) S.tab='resumen';
   const body = !allReady ? `<div class="panel"><p class="empty">Cargando datos…</p></div>` :
