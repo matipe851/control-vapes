@@ -982,7 +982,11 @@ function asesor(){
     const precios=(conStock.length?conStock:mrows).map(r=>r.precio).filter(Boolean); const cnt={}; precios.forEach(x=>cnt[x]=(cnt[x]||0)+1);
     const precioActual = Number(Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0]?.[0]) || 0;
     const costoGlobal = (usdProm && blue) ? Math.round(usdProm*blue) : (conStock.length ? Math.round(conStock.reduce((a,r)=>a+(r.costoHist||0)*r.st,0)/Math.max(1,conStock.reduce((a,r)=>a+r.st,0))) : 0);
-    const precioSug = costoGlobal ? redondear(costoGlobal/(1-cfg.margen/100), cfg.redondeo) : 0;
+    // sugerido: lo que pide tu margen, pero si el mercado da para más, quedate apenas debajo de la tienda más barata
+    const precioCosto = costoGlobal ? redondear(costoGlobal/(1-cfg.margen/100), cfg.redondeo) : 0;
+    const precioMerc = ref ? redondear(ref*0.98, cfg.redondeo) : 0;
+    const porMercado = !!(precioCosto && precioMerc && precioMerc>precioCosto);
+    const precioSug = porMercado ? precioMerc : precioCosto;
     const margenActual = precioActual&&costoGlobal ? (precioActual-costoGlobal)/precioActual : null;
     const margenSug = precioSug&&costoGlobal ? (precioSug-costoGlobal)/precioSug : null;
     const margenRef = ref&&costoGlobal ? (ref-costoGlobal)/ref : null;
@@ -996,12 +1000,12 @@ function asesor(){
     const parado=lentos.reduce((a,r)=>a+r.st*(r.costoHist||0),0);
     const vsMercado = ref&&precioActual ? (precioActual-ref)/ref : null;
     const m=mercadoDe(mk);
-    mods[mk]={mk, nombre, ref, refAuto:!!(cfg.refModo!=='manual'&&m?.minimo), mercado:m, usdProm, rows:mrows, precioActual, costoGlobal, precioSug, margenActual, margenSug, margenRef, difPrecio, unid30, lentos, combo, comboMargen, fact, gan, stock, parado, vsMercado, ganUnidad: precioActual&&costoGlobal ? precioActual-costoGlobal : 0};
+    mods[mk]={mk, nombre, ref, porMercado, precioCosto, refAuto:!!(cfg.refModo!=='manual'&&m?.minimo), mercado:m, usdProm, rows:mrows, precioActual, costoGlobal, precioSug, margenActual, margenSug, margenRef, difPrecio, unid30, lentos, combo, comboMargen, fact, gan, stock, parado, vsMercado, ganUnidad: precioActual&&costoGlobal ? precioActual-costoGlobal : 0};
     // consejos de este modelo
     const P=x=>`${nombre}: ${x}`;
     if(margenActual!=null && margenActual<0.15) tips.push(['bad',P(`con el costo de reponer hoy (${money(costoGlobal)}) y tu precio de ${money(precioActual)}, ganás solo ${pct(margenActual)} por vape. Tenés que subir el precio.`)]);
     else if(difPrecio>0.03) tips.push(['warn',P(`para llegar a tu margen del ${cfg.margen}% el precio debería ser ${money(precioSug)} (hoy ${money(precioActual)}).${unid30?` Con lo que vendiste en 30 días (${unid30} u.) serían ≈${money((precioSug-precioActual)*unid30)} más de ganancia.`:''}`)]);
-    else if(difPrecio<-0.03) tips.push(['ok',P(`tu precio (${money(precioActual)}) deja más margen que tu objetivo (${pct(margenActual)}).`)]);
+    else if(difPrecio<-0.03) tips.push(['ok',P(`tu precio (${money(precioActual)}) deja más margen que tu objetivo (${pct(margenActual)}).${porMercado?'':` Si querés vender más, podrías bajar a ${money(precioSug)} y seguir en ${cfg.margen}%.`}`)]);
     if(ref && precioActual){
       if(precioActual>ref*1.05) tips.push(['warn',P(`estás ${pct(vsMercado)} arriba de la tienda online más barata (${money(ref)}). Si te cuesta vender, acercate a ese precio: igual ganarías ${pct(margenRef)}.`)]);
       else if(precioActual<ref*0.95 && margenRef!=null) tips.push(['ok',P(`estás ${pct(-vsMercado)} debajo de las tiendas online (${money(ref)}). Tenés margen para subir hasta ~${money(redondear(ref*0.97,cfg.redondeo))} y seguir siendo más barato.`)]);
@@ -1053,7 +1057,7 @@ function viewAsesor(){
     <section class="kpis">
       <div class="kpi"><span class="l">Precio actual</span><span class="v num">${m.precioActual?money(m.precioActual):'—'}</span><span class="h">${m.margenActual!=null?`margen hoy ${pct(m.margenActual)} · ${money(m.ganUnidad)} por vape`:'cargá costos'}</span></div>
       <div class="kpi"><span class="l">Costo de reponer hoy</span><span class="v num">${m.costoGlobal?money(m.costoGlobal):'—'}</span><span class="h">${m.usdProm&&a.blue?`US$ ${m.usdProm.toFixed(2)} × ${money(a.blue)}`:'según costos en pesos'}</span></div>
-      <div class="kpi"><span class="l">Precio sugerido</span><span class="v num" style="color:var(--accent)">${m.precioSug?money(m.precioSug):'—'}</span><span class="h">${m.margenSug!=null?`margen ${pct(m.margenSug)}${m.difPrecio?` · ${m.difPrecio>0?'+':''}${pct(m.difPrecio)} vs hoy`:''}`:''}</span></div>
+      <div class="kpi"><span class="l">Precio sugerido</span><span class="v num" style="color:var(--accent)">${m.precioSug?money(m.precioSug):'—'}</span><span class="h">${m.margenSug!=null?`margen ${pct(m.margenSug)}${m.difPrecio?` · ${m.difPrecio>0?'+':''}${pct(m.difPrecio)} vs hoy`:''}${m.porMercado?` · apenas debajo de la tienda más barata (tu margen pide ${money(m.precioCosto)})`:''}`:''}</span></div>
       <div class="kpi"><span class="l">Tiendas online${m.refAuto?(c.refModo==='prom'?' (promedio)':' (más barata)'):' (manual)'}</span><span class="v num">${m.ref?money(m.ref):'—'}</span><span class="h">${m.vsMercado!=null?`estás ${m.vsMercado>=0?pct(m.vsMercado)+' arriba':pct(-m.vsMercado)+' abajo'}${m.margenRef!=null?` · a ese precio ganarías ${pct(m.margenRef)}`:''}`:''}</span></div>
     </section>
     <section class="kpis">
@@ -1080,9 +1084,9 @@ function viewAsesor(){
   ${M.map(bloque).join('')}
   <section class="panel"><div class="panel-head"><div><h2>Análisis por sabor</h2><span class="sub">Qué hacer con cada uno, separado por modelo</span></div></div>
     <div class="tbl-wrap"><table><thead><tr><th>Sabor</th><th>Modelo</th><th class="r">Stock</th><th class="r">Vend. 30d</th><th class="r">Alcanza</th><th>Qué hacer</th></tr></thead><tbody>
-    ${M.flatMap(m=>m.rows.slice().sort((x,y)=>y.v30-x.v30||y.st-x.st)).map(r=>{ const k = r.accion==='Promo'?['Liquidar con combo','warn']: r.accion==='Demanda alta'?['Se vende rápido','ok']: r.st===0&&r.v30?['Reponer','bad']: r.st===0?['Sin stock','mid']:['Normal','mid'];
-      const txt = r.accion==='Promo'? r.motivo+' Metelo en un combo y no compres más por ahora.' : r.accion==='Demanda alta'? 'Es de los que más salen: que no te falte.' : r.st===0&&r.v30? 'Se vendió y no te queda: reponelo.' : r.motivo;
-      return `<tr><td><b>${esc(r.p.sabor.replace(BC_SUF,''))}</b></td><td><span class="pill ${r.mk==='bc'?'mid':'ok'}">${r.mk==='bc'?'EBCREATE':'Ice King'}</span></td><td class="r num">${r.st}</td><td class="r num">${r.v30}</td><td class="r num">${r.dias!=null?r.dias+' d':'—'}</td><td><span class="pill ${k[1]}">${k[0]}</span> <span class="sub">${esc(txt)}</span></td></tr>`; }).join('')}
+    ${M.flatMap(m=>m.rows.slice().sort((x,y)=>y.v30-x.v30||y.st-x.st)).map(r=>{ const k = r.st===0&&r.v30?['Reponer','bad']: r.accion==='Promo'?['Liquidar con combo','warn']: r.accion==='Demanda alta'?['Se vende rápido','ok']: r.st===0?['Sin stock','mid']:['Normal','mid'];
+      const txt = r.st===0&&r.v30? `Vendiste ${r.v30} en 30 días y no te queda: reponelo${r.v30>=5?' primero, es de los que más salen':''}.` : r.accion==='Promo'? r.motivo+' Metelo en un combo y no compres más por ahora.' : r.accion==='Demanda alta'? 'Es de los que más salen: que no te falte.' : r.motivo;
+      return `<tr><td><b>${esc(r.p.sabor.replace(BC_SUF,''))}</b></td><td><span class="pill ${r.mk==='bc'?'mid':'ok'}">${r.mk==='bc'?'EBCREATE':'Ice King'}</span></td><td class="r num">${r.st}</td><td class="r num">${r.v30}</td><td class="r num">${r.dias!=null&&r.st>0?r.dias+' d':'—'}</td><td><span class="pill ${k[1]}">${k[0]}</span> <span class="sub">${esc(txt)}</span></td></tr>`; }).join('')}
     </tbody></table></div>
   </section>
   <section class="panel"><h2>Ajustes del asesor</h2>
