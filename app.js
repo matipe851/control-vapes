@@ -664,7 +664,7 @@ function viewVisitas(){
   </section>`;
 }
 
-const OBJ_CRECER = 0.10; // objetivo = facturación del mes anterior + 10%
+const OBJ_CRECER = 0.10; // objetivo = promedio mensual de todos los meses anteriores (desde el primero con ventas) + 10%
 function viewProyeccion(){
   const now=new Date(), y=now.getFullYear(), mo=now.getMonth(), dia=now.getDate();
   const diasMes=new Date(y,mo+1,0).getDate(), quedan=diasMes-dia;
@@ -678,13 +678,18 @@ function viewProyeccion(){
   const f=diasMes/dia, proy={t:cur.t*f, u:Math.round(cur.u*f), g:cur.g*f};
   const pct=(a,b)=>b?Math.round((a/b-1)*100):null;
   const ritmo=cur.t/dia;
-  const obj=prev.t*(1+OBJ_CRECER);
+  const primerMes=Object.keys(porMes).filter(k=>porMes[k]>0).sort()[0]||null;
+  // promedio de facturación de todos los meses desde el primero con ventas hasta el mes anterior a "k"
+  const promHasta=(yy,mm)=>{ if(!primerMes) return {p:0,n:0}; let sum=0,n=0; let d=new Date(Number(primerMes.slice(0,4)),Number(primerMes.slice(5,7))-1,1);
+    const fin=new Date(yy,mm,1); while(d<fin){ sum+=porMes[mk(d)]||0; n++; d=new Date(d.getFullYear(),d.getMonth()+1,1); } return {p:n?sum/n:0,n}; };
+  const promCur=promHasta(y,mo);
+  const obj=promCur.p*(1+OBJ_CRECER);
   const hasta=pct(cur.t,prevHasta.t);
   const mx=Math.max(proy.t,obj,cur.t)||1;
   const bar=(w,c,lbl)=>`<div style="display:grid;grid-template-columns:92px 1fr auto;gap:10px;align-items:center;font-size:13px"><span class="sub">${lbl}</span><div style="background:var(--surface-2);border-radius:4px;height:10px;overflow:hidden"><i style="display:block;height:100%;width:${(w/mx*100).toFixed(1)}%;background:${c};border-radius:4px"></i></div><span class="num">${money(w)}</span></div>`;
 
   // estado del objetivo de este mes
-  let objH='Sin ventas el mes pasado para fijarlo', consejo='';
+  let objH='Todavía no hay meses anteriores para fijarlo', consejo='';
   if(obj){
     const avance=Math.round(cur.t/obj*100);
     const llega=proy.t>=obj;
@@ -699,7 +704,7 @@ function viewProyeccion(){
   // historial mes a mes (últimos 6 meses + el actual)
   const hist=[];
   for(let i=6;i>=0;i--){ const d=new Date(y,mo-i,1), dp=new Date(y,mo-i-1,1);
-    const k=mk(d), ant=porMes[mk(dp)]||0, vend=porMes[k]||0, o=ant*(1+OBJ_CRECER);
+    const k=mk(d), vend=porMes[k]||0, o=promHasta(d.getFullYear(),d.getMonth()).p*(1+OBJ_CRECER);
     hist.push({l:`${MES[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`, o, vend, actual:i===0}); }
   const desde=hist.findIndex(h=>h.o||h.vend);
   const filas=desde<0?[]:hist.slice(desde);
@@ -707,7 +712,7 @@ function viewProyeccion(){
   const estado=h=> !h.o ? '<span class="sub">Sin objetivo</span>'
     : h.actual ? (h.vend>=h.o?'<span class="pill ok">Cumplido</span>':'<span class="pill mid">En curso</span>')
     : (h.vend>=h.o?'<span class="pill ok">Cumplido</span>':'<span class="pill bad">No cumplido</span>');
-  const tabla = filas.length ? `<div class="panel-head" style="margin-top:18px"><div><h2>Objetivo mes a mes</h2><span class="sub">Objetivo = facturación del mes anterior + ${Math.round(OBJ_CRECER*100)}%${medibles?` · cumpliste ${cumplidos} de ${medibles}`:''}</span></div></div>
+  const tabla = filas.length ? `<div class="panel-head" style="margin-top:18px"><div><h2>Objetivo mes a mes</h2><span class="sub">Objetivo = promedio mensual de todos los meses anteriores + ${Math.round(OBJ_CRECER*100)}%${promCur.n?` (este mes: promedio de ${promCur.n} mes${promCur.n===1?'':'es'}, ${money(promCur.p)})`:''}${medibles?` · cumpliste ${cumplidos} de ${medibles}`:''}</span></div></div>
     <div class="tbl-wrap"><table><thead><tr><th>Mes</th><th class="r">Objetivo</th><th class="r">Vendido</th><th class="r">%</th><th>Estado</th></tr></thead><tbody>${filas.slice().reverse().map(h=>`<tr><td>${h.l}${h.actual?' <span class="sub">(este mes)</span>':''}</td><td class="r num">${h.o?money(h.o):'—'}</td><td class="r num">${money(h.vend)}</td><td class="r num">${h.o?Math.round(h.vend/h.o*100)+'%':'—'}</td><td>${estado(h)}</td></tr>`).join('')}</tbody></table></div>` : '';
 
   return `<section class="panel"><div class="panel-head"><div><h2>Proyección del mes</h2><span class="sub">${MES[mo]} · día ${dia} de ${diasMes} · según el ritmo que llevás${dia<5?' (todavía es temprano, puede variar bastante)':''}</span></div></div>
