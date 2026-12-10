@@ -97,7 +97,8 @@ function catalogoItems(){
     const vg=variantsOf(p.id).filter(g=>g.restante>0); const precio=(vg[0]&&vg[0].precio)||Number(p.precio)||0;
     const ult=Object.values(S.compras).filter(c=>c.productoId===p.id&&c.fecha).map(c=>c.fecha).sort().pop();
     const nuevo = st>0 && !!ult && daysBetween(ult, today())<=10; // recién llegado: repuesto en los últimos 10 días
-    return {id:p.id, sabor:saborCatalogo(p), emoji:frutaDe(p.sabor)||'💨', ice:esIce(p.sabor), precio, pocas:st>0&&st<=2, max:Math.max(st,0), agotado:st<=0, nuevo};
+    const t=today(); const v7=Object.values(S.ventas).filter(v=>v.productoId===p.id && !v.canje && v.fecha && daysBetween(v.fecha,t)>=0 && daysBetween(v.fecha,t)<7).reduce((a,v)=>a+(Number(v.cantidad)||0),0); // para "el más pedido de la semana"
+    return {id:p.id, sabor:saborCatalogo(p), emoji:frutaDe(p.sabor)||'💨', ice:esIce(p.sabor), precio, pocas:st>0&&st<=2, max:Math.max(st,0), agotado:st<=0, nuevo, v7};
   }).filter(Boolean).sort((a,b)=>a.sabor.localeCompare(b.sabor));
 }
 const MODELOS = () => [...new Set(['Elf Bar Ice King','EBCREATE BC PRO',...Object.values(S.prods).map(p=>p.modelo).filter(Boolean)])];
