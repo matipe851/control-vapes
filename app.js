@@ -171,6 +171,7 @@ function viewCatalogo(){
       <label>Título<input id="cat-tit" maxlength="60" value="${esc(c.titulo||MSG_HEADER)}"></label>
       <label style="grid-column:1/-1">Oferta Ice King (se muestra bien grande; formato "2 x $55.000")<input id="cat-promo" maxlength="160" placeholder="2 x $55.000" value="${esc(c.promo||'')}"></label>
       <label style="grid-column:1/-1">Oferta EBCREATE BC Pro (formato "2 x $50.000")<input id="cat-promo-bc" maxlength="160" placeholder="2 x $50.000" value="${esc(c.promoBC??'2 x $49.500')}"></label>
+      <label>Alias de Mercado Pago (va en el mensaje del pedido)<input id="cat-alias" maxlength="40" placeholder="tu.alias.mp" value="${esc(c.alias||'')}"></label>
       <label style="grid-column:1/-1">Entrega (se muestra en "Cómo comprar"; por ejemplo "Entregamos en CABA, coordinamos por WhatsApp")<input id="cat-entrega" maxlength="160" placeholder="Entregamos en CABA, coordinamos por WhatsApp" value="${esc(c.entrega||'')}"></label>
       <label style="flex-direction:row;display:flex;align-items:center;gap:8px;color:var(--fg)"><input type="checkbox" id="cat-act" style="width:auto" ${c.activo!==false?'checked':''}> Catálogo visible</label>
       <button class="btn" type="submit">Guardar y publicar</button>
@@ -1382,7 +1383,7 @@ function bindApp(){
   const fcat=document.getElementById('f-cat');
   if(fcat) fcat.onsubmit=e=>{ e.preventDefault(); const txt=document.getElementById('cat-tel').value.trim(); const num=waNumber(txt);
     if(!num) return toast('Ese número no parece un celular válido');
-    save(()=>S.db.doc('catalogo/actual').set({telefono:num, telefonoTxt:txt, titulo:document.getElementById('cat-tit').value.trim()||MSG_HEADER, promo:document.getElementById('cat-promo').value.trim(), promoBC:document.getElementById('cat-promo-bc').value.trim(), entrega:document.getElementById('cat-entrega').value.trim(), activo:document.getElementById('cat-act').checked, items:catalogoItems(), actualizado:Date.now()},{merge:true}), 'Catálogo publicado'); };
+    save(()=>S.db.doc('catalogo/actual').set({telefono:num, telefonoTxt:txt, titulo:document.getElementById('cat-tit').value.trim()||MSG_HEADER, promo:document.getElementById('cat-promo').value.trim(), promoBC:document.getElementById('cat-promo-bc').value.trim(), entrega:document.getElementById('cat-entrega').value.trim(), alias:document.getElementById('cat-alias').value.trim().replace(/\s+/g,''), activo:document.getElementById('cat-act').checked, items:catalogoItems(), actualizado:Date.now()},{merge:true}), 'Catálogo publicado'); };
   if(S.tab==='asesor'){ cargarBlue(); cargarMercado(); }
   q('[data-ase-all]',b=>b.onclick=async()=>{ const v=Number(b.dataset.v); if(!(v>0)) return; const mk=b.dataset.mod; const ids=Object.values(S.prods).filter(p=>!mk||modKey(p)===mk).map(p=>p.id);
     await save(async()=>{ for(const id of ids) await aplicarPrecio(id, v); }, `Precio ${money(v)} aplicado a ${ids.length} sabores${mk?` de ${mk==='bc'?'EBCREATE':'Ice King'}`:''}`); });
