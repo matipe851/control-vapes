@@ -158,6 +158,30 @@ function syncCatalogo(){
   if(JSON.stringify(items)===JSON.stringify(S.catalogo.items||[])) return;
   clearTimeout(catTimer); catTimer=setTimeout(()=>{ S.db.doc('catalogo/actual').set({items, actualizado:Date.now()},{merge:true}).catch(err=>{ console.error(err); S.catErr=err.code||'error'; scheduleRender(); }); },1200);
 }
+function viewPuntos(){
+  const ultimaDe=cid=>Object.values(S.ventas).filter(v=>v.clienteId===cid&&v.fecha).map(v=>v.fecha).sort().pop()||'';
+  const filas=Object.values(S.clients).map(c=>{ const p=puntosDe(c.id); return {c, ...p, cuenta:!!c.cuentaUid, ult:ultimaDe(c.id)}; })
+    .filter(r=>r.ganados>0||r.usados>0||r.cuenta)
+    .sort((a,b)=>b.saldo-a.saldo || b.ganados-a.ganados || a.c.nombre.localeCompare(b.c.nombre));
+  const tot=filas.reduce((a,r)=>({saldo:a.saldo+r.saldo, ganados:a.ganados+r.ganados, usados:a.usados+r.usados}),{saldo:0,ganados:0,usados:0});
+  const pueden=filas.filter(r=>r.saldo>=CANJE_BC).length, cuentas=filas.filter(r=>r.cuenta).length;
+  const prox=r=> r.saldo>=CANJE_IK ? '<span class="pill ok">Puede canjear Ice King</span>'
+    : r.saldo>=CANJE_BC ? `<span class="pill ok">Puede canjear EBCREATE</span> <span class="sub">le faltan ${puntosTxt(CANJE_IK-r.saldo)} para Ice King</span>`
+    : `<span class="sub">le faltan ${puntosTxt(CANJE_BC-r.saldo)} para EBCREATE</span>`;
+  const barra=r=>`<div style="background:var(--surface-2);border-radius:4px;height:8px;overflow:hidden;min-width:90px"><i style="display:block;height:100%;width:${Math.min(100,r.saldo/CANJE_IK*100).toFixed(1)}%;background:${r.saldo>=CANJE_BC?'var(--ok)':'var(--accent)'}"></i></div>`;
+  return `<section class="panel"><div class="panel-head"><div><h2>Puntos de clientes</h2><span class="sub">Ranking por puntos disponibles. 1 punto cada $${PUNTOS_CADA} pagados desde el ${fmtDate(PUNTOS_DESDE)}; los canjes (ventas con "Canje con puntos") se descuentan solos. Canje: ${puntosTxt(CANJE_BC)} EBCREATE · ${puntosTxt(CANJE_IK)} Ice King.</span></div></div>
+    <section class="kpis">
+      <div class="kpi"><span class="l">Puntos en circulación</span><span class="v num">${puntosTxt(tot.saldo)}</span><span class="h">sin canjear</span></div>
+      <div class="kpi"><span class="l">Pueden canjear ya</span><span class="v num">${pueden}</span><span class="h">cliente${pueden===1?'':'s'} con ${puntosTxt(CANJE_BC)} o más</span></div>
+      <div class="kpi"><span class="l">Puntos canjeados</span><span class="v num">${puntosTxt(tot.usados)}</span><span class="h">de ${puntosTxt(tot.ganados)} ganados</span></div>
+      <div class="kpi"><span class="l">Con cuenta en el catálogo</span><span class="v num">${cuentas}</span><span class="h">ven sus puntos online</span></div>
+    </section>
+    ${filas.length?`<div class="tbl-wrap"><table><thead><tr><th class="r">#</th><th>Cliente</th><th class="r">Puntos</th><th></th><th class="r">Ganados</th><th class="r">Canjeados</th><th>Próximo canje</th><th>Última compra</th></tr></thead><tbody>
+      ${filas.map((r,i)=>`<tr><td class="r num">${i+1}</td><td><b>${esc(r.c.nombre)}</b>${r.cuenta?' <span class="pill ok">Cuenta</span>':''}</td><td class="r num"><b>${puntosTxt(r.saldo)}</b></td><td>${barra(r)}</td><td class="r num">${puntosTxt(r.ganados)}</td><td class="r num">${r.usados?'−'+puntosTxt(r.usados):'—'}</td><td>${prox(r)}</td><td class="sub">${r.ult?fmtDate(r.ult):'—'}</td></tr>`).join('')}
+    </tbody></table></div>`:`<p class="empty">Todavía ningún cliente sumó puntos. Se suman solos con las ventas que cargás desde el ${fmtDate(PUNTOS_DESDE)}.</p>`}
+  </section>`;
+}
+
 function viewCatalogo(){
   const c=S.catalogo||{}; const url=catalogoURL(); const items=catalogoItems().filter(i=>!i.agotado);
   if(S.catErr) return `<section class="panel"><h2>Catálogo online</h2><p class="note">El catálogo todavía no está habilitado en la base de datos (falta actualizar las reglas de Firebase). Avisale a Claude para que lo termine de configurar.</p></section>`;
@@ -623,12 +647,12 @@ function viewLogin(){
 
 function viewShell(allReady){
   const me=S.users[S.me]; const admin=me?.rol==='admin';
-  const tabs=[['resumen','Resumen'],['ventas','Ventas'],['stock','Stock'],['clientes','Clientes'],['compras','Compras'],['fiado','Fiado'],['sabores','Clientes × sabor']];
+  const tabs=[['resumen','Resumen'],['ventas','Ventas'],['stock','Stock'],['clientes','Clientes'],['compras','Compras'],['fiado','Fiado'],['sabores','Clientes × sabor'],['puntos','Puntos clientes']];
   if(admin) tabs.push(['caja','Cuenta'],['asesor','Asesor'],['catalogo','Catálogo'],['usuarios','Usuarios']);
   tabs.push(['cuenta','Mi cuenta']);
   if(!tabs.some(t=>t[0]===S.tab)) S.tab='resumen';
   const body = !allReady ? `<div class="panel"><p class="empty">Cargando datos…</p></div>` :
-    ({resumen:viewResumen, ventas:viewVentas, stock:viewStock, clientes:viewClientes, compras:viewCompras, fiado:viewFiado, sabores:viewMatrix, usuarios:viewUsuarios, catalogo:viewCatalogo, sorteo:viewSorteo, asesor:viewAsesor, cuenta:viewCuenta, caja:viewCaja})[S.tab]();
+    ({resumen:viewResumen, ventas:viewVentas, stock:viewStock, clientes:viewClientes, compras:viewCompras, fiado:viewFiado, sabores:viewMatrix, usuarios:viewUsuarios, catalogo:viewCatalogo, puntos:viewPuntos, sorteo:viewSorteo, asesor:viewAsesor, cuenta:viewCuenta, caja:viewCaja})[S.tab]();
   return `<header class="top"><div class="top-in">
       <div class="top-row"><div class="brand"><h1 class="logo" aria-label="vap.dm, control de ventas"><span aria-hidden="true">vap</span><svg viewBox="0 0 58 270" aria-hidden="true"><path d="M30 70 C 18 56, 42 46, 30 30 C 22 20, 34 10, 30 2" stroke="currentColor" stroke-width="6" fill="none" stroke-linecap="round" opacity=".45"/><path d="M19 92 L39 92 L35 76 L23 76 Z" fill="var(--fg)"/><rect x="4" y="92" width="50" height="170" rx="16" fill="currentColor"/><rect x="16" y="200" width="26" height="34" rx="7" fill="#fff"/></svg><span aria-hidden="true">dm</span></h1><span class="brand-sub">Control de ventas</span></div>
         <div class="who"><span><b>${esc(me?.nombre||me?.usuario||'')}</b> · ${admin?'Administrador':'Vendedor'}</span><button class="btn ghost sm" id="logout">Salir</button></div></div>
