@@ -669,69 +669,76 @@ function viewVisitas(){
   </section>`;
 }
 
-const OBJ_CRECER = 0.10; // objetivo = promedio mensual de todos los meses anteriores (desde el primero con ventas) + 10%
+const OBJ_CRECER = 0.10; // objetivo = promedio mensual de todos los meses anteriores (desde el primero con ventas) + 10%, en unidades y en ganancia
 function viewProyeccion(){
   const now=new Date(), y=now.getFullYear(), mo=now.getMonth(), dia=now.getDate();
   const diasMes=new Date(y,mo+1,0).getDate(), quedan=diasMes-dia;
   const mk=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}`;
   const kCur=mk(now); const pd=new Date(y,mo-1,1); const kPrev=mk(pd); const mPrev=MES[pd.getMonth()];
-  const cur={t:0,u:0,g:0}, prev={t:0,u:0,g:0}, prevHasta={t:0}, porMes={};
-  Object.values(S.ventas).forEach(v=>{ const k=v.fecha?.slice(0,7); if(!k) return; const t=ventaTotal(v), u=Number(v.cantidad)||0, g=ventaGanancia(v);
-    porMes[k]=(porMes[k]||0)+t;
-    if(k===kCur){ cur.t+=t; cur.u+=u; cur.g+=g; }
-    else if(k===kPrev){ prev.t+=t; prev.u+=u; prev.g+=g; if(Number(v.fecha.slice(8,10))<=dia) prevHasta.t+=t; } });
+  const nuevo=()=>({t:0,u:0,g:0,ik:0,bc:0});
+  const cur=nuevo(), prev=nuevo(), prevHasta=nuevo(), porMes={};
+  Object.values(S.ventas).forEach(v=>{ const k=v.fecha?.slice(0,7); if(!k) return;
+    const t=ventaTotal(v), u=v.canje?0:(Number(v.cantidad)||0), g=ventaGanancia(v), m=modKey(S.prods[v.productoId]);
+    const add=o=>{ o.t+=t; o.u+=u; o.g+=g; o[m]+=u; };
+    add(porMes[k]=porMes[k]||nuevo());
+    if(k===kCur) add(cur);
+    else if(k===kPrev){ add(prev); if(Number(v.fecha.slice(8,10))<=dia) add(prevHasta); } });
   const f=diasMes/dia, proy={t:cur.t*f, u:Math.round(cur.u*f), g:cur.g*f};
-  const pct=(a,b)=>b?Math.round((a/b-1)*100):null;
-  const ritmo=cur.t/dia;
-  const primerMes=Object.keys(porMes).filter(k=>porMes[k]>0).sort()[0]||null;
-  // promedio de facturación de todos los meses desde el primero con ventas hasta el mes anterior a "k"
-  const promHasta=(yy,mm)=>{ if(!primerMes) return {p:0,n:0}; let sum=0,n=0; let d=new Date(Number(primerMes.slice(0,4)),Number(primerMes.slice(5,7))-1,1);
-    const fin=new Date(yy,mm,1); while(d<fin){ sum+=porMes[mk(d)]||0; n++; d=new Date(d.getFullYear(),d.getMonth()+1,1); } return {p:n?sum/n:0,n}; };
-  const promCur=promHasta(y,mo);
-  const obj=promCur.p*(1+OBJ_CRECER);
-  const hasta=pct(cur.t,prevHasta.t);
-  const mx=Math.max(proy.t,obj,cur.t)||1;
-  const bar=(w,c,lbl)=>`<div style="display:grid;grid-template-columns:92px 1fr auto;gap:10px;align-items:center;font-size:13px"><span class="sub">${lbl}</span><div style="background:var(--surface-2);border-radius:4px;height:10px;overflow:hidden"><i style="display:block;height:100%;width:${(w/mx*100).toFixed(1)}%;background:${c};border-radius:4px"></i></div><span class="num">${money(w)}</span></div>`;
+  const pctv=(a,b)=>b?Math.round((a/b-1)*100):null;
+  const primerMes=Object.keys(porMes).filter(k=>porMes[k].u>0||porMes[k].t>0).sort()[0]||null;
+  // promedio de unidades y de ganancia de todos los meses desde el primero con ventas hasta el mes anterior a (yy,mm)
+  const promHasta=(yy,mm)=>{ const r={u:0,g:0,n:0}; if(!primerMes) return r; let d=new Date(Number(primerMes.slice(0,4)),Number(primerMes.slice(5,7))-1,1);
+    const fin=new Date(yy,mm,1); while(d<fin){ const o=porMes[mk(d)]; r.u+=o?o.u:0; r.g+=o?o.g:0; r.n++; d=new Date(d.getFullYear(),d.getMonth()+1,1); }
+    if(r.n){ r.u/=r.n; r.g/=r.n; } return r; };
+  const objDe=(yy,mm)=>{ const pr=promHasta(yy,mm); return pr.n ? {u:Math.ceil(pr.u*(1+OBJ_CRECER)), g:Math.round(pr.g*(1+OBJ_CRECER)), n:pr.n, pu:pr.u, pg:pr.g} : null; };
+  const obj=objDe(y,mo);
+  const uHasta=pctv(cur.u,prevHasta.u), gHasta=pctv(cur.g,prevHasta.g);
+  const bar=(w,mx,c,lbl,fmt)=>`<div style="display:grid;grid-template-columns:92px 1fr auto;gap:10px;align-items:center;font-size:13px"><span class="sub">${lbl}</span><div style="background:var(--surface-2);border-radius:4px;height:10px;overflow:hidden"><i style="display:block;height:100%;width:${(Math.max(0,w)/(mx||1)*100).toFixed(1)}%;background:${c};border-radius:4px"></i></div><span class="num">${fmt(w)}</span></div>`;
+  const u=x=>`${n0.format(Math.round(x))} u.`;
+  const est=(hecho,meta,pr)=> hecho>=meta ? `<span class="pill ok">Cumplido</span> ${Math.round(hecho/meta*100)}%` : `${Math.round(hecho/meta*100)}% hecho · ${pr>=meta?'<span class="pill ok">Vas a cumplirlo</span>':'<span class="pill warn">No llegás a este ritmo</span>'}`;
 
-  // estado del objetivo de este mes
-  let objH='Todavía no hay meses anteriores para fijarlo', consejo='';
-  if(obj){
-    const avance=Math.round(cur.t/obj*100);
-    const llega=proy.t>=obj;
-    objH = cur.t>=obj ? `<span class="pill ok">Cumplido</span> ${avance}% del objetivo`
-      : `${avance}% hecho · ${llega?'<span class="pill ok">Vas a cumplirlo</span>':'<span class="pill warn">No llegás a este ritmo</span>'}`;
-    const falta=obj-cur.t;
-    consejo = falta<=0
-      ? `Ya cumpliste el objetivo del mes${quedan?` y quedan ${quedan} día${quedan===1?'':'s'}`:''}.`
-      : (quedan>0 ? `Para cumplir el objetivo te faltan <b>${money(falta)}</b>: unos <b>${money(falta/quedan)}</b> por día en los ${quedan} día${quedan===1?'':'s'} que quedan (hoy venís a ${money(ritmo)} por día).` : '');
-  }
+  // qué falta para cumplir
+  let consejo='';
+  if(obj && quedan>0){
+    const fu=obj.u-cur.u, fg=obj.g-cur.g; const p=[];
+    if(fu>0) p.push(`<b>${u(fu)}</b> (unas ${(fu/quedan).toFixed(1).replace('.',',')} por día)`);
+    if(fg>0) p.push(`<b>${money(fg)}</b> de ganancia (${money(fg/quedan)} por día)`);
+    consejo = p.length ? `Para cumplir el objetivo te faltan ${p.join(' y ')} en los ${quedan} día${quedan===1?'':'s'} que quedan.` : `Ya cumpliste los dos objetivos del mes y quedan ${quedan} día${quedan===1?'':'s'}.`;
+  } else if(obj && cur.u>=obj.u && cur.g>=obj.g) consejo='Cumpliste los dos objetivos del mes.';
 
   // historial mes a mes (últimos 6 meses + el actual)
   const hist=[];
-  for(let i=6;i>=0;i--){ const d=new Date(y,mo-i,1), dp=new Date(y,mo-i-1,1);
-    const k=mk(d), vend=porMes[k]||0, o=promHasta(d.getFullYear(),d.getMonth()).p*(1+OBJ_CRECER);
-    hist.push({l:`${MES[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`, o, vend, actual:i===0}); }
-  const desde=hist.findIndex(h=>h.o||h.vend);
+  for(let i=6;i>=0;i--){ const d=new Date(y,mo-i,1); const k=mk(d), o=porMes[k]||nuevo(), ob=objDe(d.getFullYear(),d.getMonth());
+    hist.push({l:`${MES[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`, ob, o, actual:i===0}); }
+  const desde=hist.findIndex(h=>h.ob||h.o.u||h.o.t);
   const filas=desde<0?[]:hist.slice(desde);
-  const cumplidos=filas.filter(h=>!h.actual&&h.o&&h.vend>=h.o).length, medibles=filas.filter(h=>!h.actual&&h.o).length;
-  const estado=h=> !h.o ? '<span class="sub">Sin objetivo</span>'
-    : h.actual ? (h.vend>=h.o?'<span class="pill ok">Cumplido</span>':'<span class="pill mid">En curso</span>')
-    : (h.vend>=h.o?'<span class="pill ok">Cumplido</span>':'<span class="pill bad">No cumplido</span>');
-  const tabla = filas.length ? `<div class="panel-head" style="margin-top:18px"><div><h2>Objetivo mes a mes</h2><span class="sub">Objetivo = promedio mensual de todos los meses anteriores + ${Math.round(OBJ_CRECER*100)}%${promCur.n?` (este mes: promedio de ${promCur.n} mes${promCur.n===1?'':'es'}, ${money(promCur.p)})`:''}${medibles?` · cumpliste ${cumplidos} de ${medibles}`:''}</span></div></div>
-    <div class="tbl-wrap"><table><thead><tr><th>Mes</th><th class="r">Objetivo</th><th class="r">Vendido</th><th class="r">%</th><th>Estado</th></tr></thead><tbody>${filas.slice().reverse().map(h=>`<tr><td>${h.l}${h.actual?' <span class="sub">(este mes)</span>':''}</td><td class="r num">${h.o?money(h.o):'—'}</td><td class="r num">${money(h.vend)}</td><td class="r num">${h.o?Math.round(h.vend/h.o*100)+'%':'—'}</td><td>${estado(h)}</td></tr>`).join('')}</tbody></table></div>` : '';
+  const okU=h=>h.ob&&h.o.u>=h.ob.u, okG=h=>h.ob&&h.o.g>=h.ob.g;
+  const cumplidos=filas.filter(h=>!h.actual&&okU(h)&&okG(h)).length, medibles=filas.filter(h=>!h.actual&&h.ob).length;
+  const estado=h=> !h.ob ? '<span class="sub">Sin objetivo</span>'
+    : okU(h)&&okG(h) ? '<span class="pill ok">Cumplido</span>'
+    : h.actual ? '<span class="pill mid">En curso</span>'
+    : (okU(h)||okG(h)) ? `<span class="pill warn">Solo ${okU(h)?'unidades':'ganancia'}</span>` : '<span class="pill bad">No cumplido</span>';
+  const celda=(hecho,meta,fmt)=> meta!=null ? `${fmt(hecho)} <span class="sub">/ ${fmt(meta)} · ${Math.round(hecho/(meta||1)*100)}%</span>` : fmt(hecho);
+  const tabla = filas.length ? `<div class="panel-head" style="margin-top:18px"><div><h2>Objetivo mes a mes</h2><span class="sub">Se mide en unidades vendidas y en ganancia (no en facturación, porque Ice King y EBCREATE tienen precios distintos). Objetivo = promedio mensual de todos los meses anteriores + ${Math.round(OBJ_CRECER*100)}%${medibles?` · cumpliste ${cumplidos} de ${medibles}`:''}</span></div></div>
+    <div class="tbl-wrap"><table><thead><tr><th>Mes</th><th class="r">Unidades</th><th class="r">Ice King / EBCREATE</th><th class="r">Ganancia</th><th>Estado</th></tr></thead><tbody>${filas.slice().reverse().map(h=>`<tr><td>${h.l}${h.actual?' <span class="sub">(este mes)</span>':''}</td><td class="r num">${celda(h.o.u,h.ob?.u,x=>n0.format(Math.round(x)))}</td><td class="r num">${h.o.ik} / ${h.o.bc}</td><td class="r num">${celda(h.o.g,h.ob?.g,money)}</td><td>${estado(h)}</td></tr>`).join('')}</tbody></table></div>` : '';
 
   return `<section class="panel"><div class="panel-head"><div><h2>Proyección del mes</h2><span class="sub">${MES[mo]} · día ${dia} de ${diasMes} · según el ritmo que llevás${dia<5?' (todavía es temprano, puede variar bastante)':''}</span></div></div>
     ${cur.t||cur.u?`
     <section class="kpis" style="margin-bottom:14px">
-      <div class="kpi"><span class="l">Objetivo del mes</span><span class="v num">${obj?money(obj):'—'}</span><span class="h">${objH}</span></div>
-      <div class="kpi"><span class="l">Facturación estimada</span><span class="v num">${money(proy.t)}</span><span class="h">${obj?`<span style="color:${proy.t>=obj?'var(--ok)':'var(--bad)'};font-weight:600">${proy.t>=obj?'+':'−'}${money(Math.abs(proy.t-obj))}</span> vs objetivo`:'—'}</span></div>
-      <div class="kpi"><span class="l">Vas hasta hoy</span><span class="v num">${money(cur.t)}</span><span class="h">${hasta==null?`${money(ritmo)} por día`:`<span style="color:${hasta>=0?'var(--ok)':'var(--bad)'}">${hasta>=0?'+':''}${hasta}%</span> vs mismo día de ${mPrev}`}</span></div>
-      <div class="kpi"><span class="l">Unidades estimadas</span><span class="v num">${n0.format(proy.u)}</span><span class="h">${prev.u?`${mPrev}: ${n0.format(prev.u)}`:'—'}</span></div>
-      <div class="kpi"><span class="l">Ganancia estimada</span><span class="v num">${money(proy.g)}</span><span class="h">${prev.g?`${mPrev}: ${money(prev.g)}`:'—'}</span></div>
+      <div class="kpi"><span class="l">Objetivo de unidades</span><span class="v num">${obj?u(obj.u):'—'}</span><span class="h">${obj?est(cur.u,obj.u,proy.u):'Todavía no hay meses anteriores'}</span></div>
+      <div class="kpi"><span class="l">Objetivo de ganancia</span><span class="v num">${obj?money(obj.g):'—'}</span><span class="h">${obj?est(cur.g,obj.g,proy.g):'Todavía no hay meses anteriores'}</span></div>
+      <div class="kpi"><span class="l">Unidades hasta hoy</span><span class="v num">${u(cur.u)}</span><span class="h">${cur.ik} Ice King · ${cur.bc} EBCREATE${uHasta==null?'':` · <span style="color:${uHasta>=0?'var(--ok)':'var(--bad)'}">${uHasta>=0?'+':''}${uHasta}%</span> vs ${mPrev}`}</span></div>
+      <div class="kpi"><span class="l">Ganancia hasta hoy</span><span class="v num">${money(cur.g)}</span><span class="h">${cur.u?`${money(cur.g/cur.u)} por vape`:''}${gHasta==null?'':` · <span style="color:${gHasta>=0?'var(--ok)':'var(--bad)'}">${gHasta>=0?'+':''}${gHasta}%</span> vs ${mPrev}`}</span></div>
+      <div class="kpi"><span class="l">Estimado a fin de mes</span><span class="v num">${u(proy.u)}</span><span class="h">${money(proy.g)} de ganancia · ${money(proy.t)} facturados</span></div>
     </section>
-    <div style="display:grid;gap:8px">${bar(cur.t,'var(--accent)','Hasta hoy')}${bar(proy.t,'color-mix(in srgb,var(--accent) 40%,var(--surface-2))','Estimado')}${obj?bar(obj,'var(--ok)','Objetivo'):''}</div>
+    <div style="display:grid;gap:8px">
+      <span class="sub"><b>Unidades</b></span>
+      ${(()=>{ const mx=Math.max(proy.u,obj?.u||0,cur.u); return bar(cur.u,mx,'var(--accent)','Hasta hoy',u)+bar(proy.u,mx,'color-mix(in srgb,var(--accent) 40%,var(--surface-2))','Estimado',u)+(obj?bar(obj.u,mx,'var(--ok)','Objetivo',u):''); })()}
+      <span class="sub" style="margin-top:6px"><b>Ganancia</b></span>
+      ${(()=>{ const mx=Math.max(proy.g,obj?.g||0,cur.g); return bar(cur.g,mx,'var(--accent)','Hasta hoy',money)+bar(proy.g,mx,'color-mix(in srgb,var(--accent) 40%,var(--surface-2))','Estimado',money)+(obj?bar(obj.g,mx,'var(--ok)','Objetivo',money):''); })()}
+    </div>
     ${consejo?`<p class="sub" style="margin:12px 0 0">${consejo}</p>`:''}`
-    :`<p class="empty">Todavía no hay ventas este mes. Cuando cargues la primera aparece la estimación${obj?` (el objetivo de ${MES[mo]} es ${money(obj)})`:''}.</p>`}
+    :`<p class="empty">Todavía no hay ventas este mes. Cuando cargues la primera aparece la estimación${obj?` (el objetivo de ${MES[mo]} es ${u(obj.u)} y ${money(obj.g)} de ganancia)`:''}.</p>`}
     ${tabla}
   </section>`;
 }
