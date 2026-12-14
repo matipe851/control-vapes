@@ -445,7 +445,8 @@ const MOV_GANANCIA = 'Ganancia dividida';
 const esRetiro = m => m.tipo===MOV_GANANCIA || m.tipo==='Retiro para mí';
 const movTipo = m => esRetiro(m) ? MOV_GANANCIA : m.tipo;
 const MOV_SALIDAS = ['Gasto','Envío','Comisión Mercado Pago','Pago a proveedor','Otra salida'];
-const MOV_ENTRADAS = ['Aporte / ingreso','Otra entrada'];
+const MOV_DEVOL = 'Devolución proveedor';
+const MOV_ENTRADAS = ['Aporte / ingreso',MOV_DEVOL,'Otra entrada'];
 const movsCuenta = () => Object.entries(cuentaOwner()?.cuentaMovs||{}).map(([id,m])=>({id,...m})).sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||'')||(b.creado||0)-(a.creado||0));
 const movSigno = m => MOV_ENTRADAS.includes(m.tipo) ? 1 : -1;
 const movsNeto = desde => movsCuenta().filter(m=>!desde||(m.fecha||'')>=desde).reduce((a,m)=>a+movSigno(m)*(Number(m.monto)||0),0);
@@ -1169,7 +1170,7 @@ async function aplicarPrecio(pid, precio){
 // ---------- Cambios por falla ----------
 // Se guardan en "compras" con tipo:'falla'. Al registrarlo sale 1 del stock (el que le di al cliente);
 // cuando el proveedor lo cambia entra 1 al stock del sabor que te dio (repuestoId).
-const FALLA_EST = {pendiente:['Esperando al proveedor','warn'], repuesto:['Me lo cambió','ok'], rechazado:['No me lo cambió','bad']};
+const FALLA_EST = {pendiente:['Esperando al proveedor','warn'], repuesto:['Me lo cambió','ok'], reintegro:['Me devolvió la plata','ok'], rechazado:['No me lo cambió','bad']};
 function textoProveedor(){
   const m={}; Object.values(S.fallas).filter(f=>(f.estado||'pendiente')==='pendiente').forEach(f=>{ const k=prodName(f.fallaId||f.productoId); m[k]=(m[k]||0)+(Number(f.cantidad)||1); });
   const rows=Object.entries(m).sort((a,b)=>b[1]-a[1]);
@@ -1180,15 +1181,17 @@ function viewFallas(){
   const clis=Object.values(S.clients).sort((a,b)=>String(a.nombre).localeCompare(String(b.nombre)));
   const list=Object.values(S.fallas).sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||'')||(b.creado||0)-(a.creado||0));
   const cnt=k=>list.filter(f=>(f.estado||'pendiente')===k).reduce((a,f)=>a+(Number(f.cantidad)||1),0);
-  const pend=cnt('pendiente'), rep=cnt('repuesto'), rech=cnt('rechazado');
+  const pend=cnt('pendiente'), rep=cnt('repuesto'), rech=cnt('rechazado'), rei=cnt('reintegro');
+  const reiMonto=list.filter(f=>f.estado==='reintegro').reduce((a,f)=>a+(Number(f.monto)||0),0);
   const perdida=list.filter(f=>f.estado==='rechazado').reduce((a,f)=>a+(Number(f.cantidad)||1)*(Number(S.prods[f.fallaId||f.productoId]?.costo)||0),0);
   const ff=S.ff;
   return `<section class="kpis">
     <div class="kpi"><span class="l">Esperando al proveedor</span><span class="v num">${pend}</span><span class="h">ya salieron del stock</span></div>
     <div class="kpi"><span class="l">Cambiados por el proveedor</span><span class="v num">${rep}</span><span class="h">volvieron al stock</span></div>
+    <div class="kpi"><span class="l">Te devolvió la plata</span><span class="v num">${rei}</span><span class="h">${reiMonto?`${money(reiMonto)} acreditados en Cuenta`:'sin devoluciones'}</span></div>
     <div class="kpi"><span class="l">No cambiados</span><span class="v num">${rech}</span><span class="h">${perdida?`pérdida ${money(perdida)}`:'sin pérdidas'}</span></div>
   </section>
-  <section class="panel"><div class="panel-head"><div><h2>Registrar cambio por falla</h2><span class="sub">El cliente te trae el que falló y le das otro sin costo: sale 1 del stock. Cuando el proveedor te lo cambia, tocás "Me lo cambió", elegís qué sabor te dio y entra al stock.</span></div></div>
+  <section class="panel"><div class="panel-head"><div><h2>Registrar cambio por falla</h2><span class="sub">El cliente te trae el que falló y le das otro sin costo: sale 1 del stock. Cuando el proveedor te lo cambia, tocás "Me lo cambió", elegís qué sabor te dio y entra al stock. Si en vez de cambiarlo te devuelve la plata, tocás "Me devolvió la plata" y se acredita en Cuenta.</span></div></div>
   <form class="form" id="f-falla" autocomplete="off">
     <label>Fecha<input type="date" id="ff-fecha" value="${esc(ff.fecha||today())}" required></label>
     <label>Cliente<select id="ff-cli"><option value="">Sin especificar</option>${clis.map(c=>`<option value="${c.id}" ${ff.cli===c.id?'selected':''}>${esc(c.nombre)}</option>`).join('')}</select></label>
@@ -1204,8 +1207,8 @@ function viewFallas(){
   ${list.length?`<div class="tbl-wrap"><table><thead><tr><th>Fecha</th><th>Cliente</th><th>Falló</th><th>Le di</th><th class="r">Cant.</th><th>Falla</th><th>Estado</th><th></th><th></th></tr></thead><tbody>
   ${list.map(f=>{ const e=FALLA_EST[f.estado||'pendiente']||FALLA_EST.pendiente; const fa=f.fallaId||f.productoId;
     return `<tr><td class="num">${fmtDate(f.fecha)}</td><td>${f.clienteId?esc(clientName(f.clienteId)):'<span class="sub">—</span>'}</td><td>${flDot(prodName(fa))}${esc(prodName(fa))}</td><td>${fa===f.productoId?'<span class="sub">El mismo</span>':flDot(prodName(f.productoId))+esc(prodName(f.productoId))}</td><td class="r num">${Number(f.cantidad)||1}</td><td class="sub">${esc(f.nota||'—')}</td>
-    <td><span class="pill ${e[1]}">${e[0]}</span>${f.estado==='repuesto'&&f.repuestoId&&f.repuestoId!==fa?` <span class="sub">por ${flDot(prodName(f.repuestoId))}${esc(prodName(f.repuestoId))}</span>`:''}${f.estado==='repuesto'&&f.fechaRepuesto?` <span class="sub num">${fmtDate(f.fechaRepuesto)}</span>`:''}</td>
-    <td class="r" style="white-space:nowrap">${S.fallaPick===f.id?`<span class="inline-confirm">Me dio <select id="fr-sabor">${Object.values(S.prods).sort((a,b)=>a.sabor.localeCompare(b.sabor)).map(p=>`<option value="${p.id}" ${p.id===fa?'selected':''}>${esc(p.sabor)}${p.id===fa?' (el mismo)':''}</option>`).join('')}</select> <button class="btn sm" data-falla-okyes="${f.id}">Guardar</button><button class="btn ghost sm" data-falla-okno>Cancelar</button></span>`:(f.estado||'pendiente')==='pendiente'?`<button class="btn sm" data-falla-ok="${f.id}">Me lo cambió</button> <button class="btn ghost sm" data-falla-no="${f.id}">No me lo cambió</button>`:`<button class="btn ghost sm" data-falla-undo="${f.id}">Volver a pendiente</button>`}</td>
+    <td><span class="pill ${e[1]}">${e[0]}</span>${f.estado==='repuesto'&&f.repuestoId&&f.repuestoId!==fa?` <span class="sub">por ${flDot(prodName(f.repuestoId))}${esc(prodName(f.repuestoId))}</span>`:''}${f.estado==='reintegro'?` <span class="sub num">${money(f.monto)}</span>`:''}${(f.estado==='repuesto'||f.estado==='reintegro')&&f.fechaRepuesto?` <span class="sub num">${fmtDate(f.fechaRepuesto)}</span>`:''}</td>
+    <td class="r" style="white-space:nowrap">${S.fallaPlata===f.id?`<span class="inline-confirm">Me devolvió $ <input type="number" id="fr-monto" min="1" class="num" style="width:96px;text-align:right" value="${(Number(f.cantidad)||1)*(Number(S.prods[fa]?.costo)||0)||''}"> <button class="btn sm" data-falla-plyes="${f.id}">Guardar</button><button class="btn ghost sm" data-falla-okno>Cancelar</button></span>`:S.fallaPick===f.id?`<span class="inline-confirm">Me dio <select id="fr-sabor">${Object.values(S.prods).sort((a,b)=>a.sabor.localeCompare(b.sabor)).map(p=>`<option value="${p.id}" ${p.id===fa?'selected':''}>${esc(p.sabor)}${p.id===fa?' (el mismo)':''}</option>`).join('')}</select> <button class="btn sm" data-falla-okyes="${f.id}">Guardar</button><button class="btn ghost sm" data-falla-okno>Cancelar</button></span>`:(f.estado||'pendiente')==='pendiente'?`<button class="btn sm" data-falla-ok="${f.id}">Me lo cambió</button> <button class="btn ghost sm" data-falla-pl="${f.id}">Me devolvió la plata</button> <button class="btn ghost sm" data-falla-no="${f.id}">No me lo cambió</button>`:`<button class="btn ghost sm" data-falla-undo="${f.id}">Volver a pendiente</button>`}</td>
     <td class="r">${delBtn('compras',f.id)}</td></tr>`; }).join('')}
   </tbody></table></div>`:`<p class="empty">Todavía no registraste cambios por falla.</p>`}</section>`;
 }
@@ -1299,7 +1302,7 @@ async function hacerBackup(btn){
     const byFecha=(a,b)=>String(a.fecha||'').localeCompare(String(b.fecha||''));
     add('Ventas', Object.values(S.ventas).sort(byFecha).map(v=>({Fecha:v.fecha, Cliente:clientName(v.clienteId), Sabor:prodName(v.productoId), Cantidad:Number(v.cantidad)||0, 'Precio unitario':Number(v.precioUnit)||0, Descuento:Number(v.descuento)||0, Total:ventaTotal(v), 'Costo unitario':Number(v.costoUnit)||0, Ganancia:ventaGanancia(v), 'Medio de pago':v.medio||'', 'Debe (fiado)':esFiado(v)?'Sí':'', 'Cobrado el':v.cobrado||'', 'Vino del catálogo':v.catalogo?'Sí':'', Vendedor:userName(v.vendedor), Pedido:v.pedidoId||''})));
     add('Compras', Object.values(S.compras).sort(byFecha).map(c=>({Fecha:c.fecha, Sabor:prodName(c.productoId), Cantidad:Number(c.cantidad)||0, 'Costo unitario $':Number(c.costoUnit)||0, 'Costo unitario US$':Number(c.costoUSD)||'', 'Dólar usado':Number(c.tc)||'', 'Precio de venta':Number(c.precioUnit)||'', 'Total $':(Number(c.cantidad)||0)*(Number(c.costoUnit)||0), Cargó:userName(c.vendedor)})));
-    add('Cambios por falla', Object.values(S.fallas).sort(byFecha).map(f=>({Fecha:f.fecha, Cliente:f.clienteId?clientName(f.clienteId):'', 'Sabor que falló':prodName(f.fallaId||f.productoId), 'Sabor entregado':prodName(f.productoId), Cantidad:Number(f.cantidad)||1, Falla:f.nota||'', Estado:(FALLA_EST[f.estado||'pendiente']||FALLA_EST.pendiente)[0], 'Sabor que dio el proveedor':f.estado==='repuesto'?prodName(f.repuestoId||f.fallaId||f.productoId):'', 'Fecha cambio proveedor':f.fechaRepuesto||''})));
+    add('Cambios por falla', Object.values(S.fallas).sort(byFecha).map(f=>({Fecha:f.fecha, Cliente:f.clienteId?clientName(f.clienteId):'', 'Sabor que falló':prodName(f.fallaId||f.productoId), 'Sabor entregado':prodName(f.productoId), Cantidad:Number(f.cantidad)||1, Falla:f.nota||'', Estado:(FALLA_EST[f.estado||'pendiente']||FALLA_EST.pendiente)[0], 'Plata devuelta':f.estado==='reintegro'?Number(f.monto)||0:'', 'Sabor que dio el proveedor':f.estado==='repuesto'?prodName(f.repuestoId||f.fallaId||f.productoId):'', 'Fecha cambio proveedor':f.fechaRepuesto||''})));
     add('Clientes', Object.values(S.clients).sort((a,b)=>String(a.nombre).localeCompare(String(b.nombre))).map(c=>({Nombre:c.nombre, Contacto:c.contacto||'', 'Alta':c.creado?new Date(c.creado).toLocaleDateString('es-AR'):''})));
     add('Stock', Object.values(S.prods).sort((a,b)=>String(a.sabor).localeCompare(String(b.sabor))).map(p=>({Sabor:p.sabor, Modelo:p.modelo||'', Puffs:Number(p.puffs)||'', 'Stock actual':stockOf(p.id), 'Stock inicial':Number(p.stockInicial)||0, 'Stock mínimo':Number(p.stockMin)||0, 'Costo $':Number(p.costo)||0, 'Costo US$':Number(p.costoUSD)||'', 'Precio':Number(p.precio)||0})));
     const sc=saldoCuenta();
@@ -1479,7 +1482,9 @@ function bindApp(){
   const per=document.getElementById('period'); if(per) per.onchange=()=>{ S.period=per.value; ssSet('cv_period',S.period); render(); };
   document.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{ S.confirm=b.dataset.del; render(); });
   document.querySelectorAll('[data-del-no]').forEach(b=>b.onclick=()=>{ S.confirm=null; render(); });
-  document.querySelectorAll('[data-del-yes]').forEach(b=>b.onclick=()=>{ const path=b.dataset.delYes; S.confirm=null; save(()=>S.db.doc(path).delete(),'Borrado'); });
+  document.querySelectorAll('[data-del-yes]').forEach(b=>b.onclick=()=>{ const path=b.dataset.delYes; S.confirm=null; const fl=path.startsWith('compras/')&&S.fallas[path.slice(8)];
+    if(fl?.movId){ const bt=S.db.batch(); bt.delete(S.db.doc(path)); bt.update(S.db.doc('usuarios/'+cuentaOwner().id), {['cuentaMovs.'+fl.movId]:firebase.firestore.FieldValue.delete()}); return save(()=>bt.commit(),'Borrado (y su devolución en Cuenta)'); }
+    save(()=>S.db.doc(path).delete(),'Borrado'); });
 
   // buscador de clientes: escribís el nombre y elegís de la lista
   const vcq=document.getElementById('v-cli-q'), vcli=document.getElementById('v-cli'), vcl=document.getElementById('v-cli-list');
@@ -1623,12 +1628,22 @@ function bindApp(){
     if(g('ff-cli')) d.clienteId=g('ff-cli');
     save(()=>S.db.collection('compras').add(d).then(()=>{ S.ff={fecha:S.ff.fecha}; render(); }), `Cambio guardado · salió 1 de ${prodName(pid)}`); };
   [['ff-fecha','fecha'],['ff-cli','cli'],['ff-falla','falla'],['ff-prod','prod'],['ff-cant','cant'],['ff-nota','nota']].forEach(([id,k])=>{ const el=document.getElementById(id); if(el) el[el.tagName==='SELECT'?'onchange':'oninput']=()=>{ S.ff[k]=el.value; }; });
-  q('[data-falla-ok]',b=>b.onclick=()=>{ S.fallaPick=b.dataset.fallaOk; render(); });
-  q('[data-falla-okno]',b=>b.onclick=()=>{ S.fallaPick=null; render(); });
+  q('[data-falla-ok]',b=>b.onclick=()=>{ S.fallaPick=b.dataset.fallaOk; S.fallaPlata=null; render(); });
+  q('[data-falla-pl]',b=>b.onclick=()=>{ S.fallaPlata=b.dataset.fallaPl; S.fallaPick=null; render(); });
+  q('[data-falla-okno]',b=>b.onclick=()=>{ S.fallaPick=null; S.fallaPlata=null; render(); });
+  q('[data-falla-plyes]',b=>b.onclick=()=>{ const id=b.dataset.fallaPlyes, f=S.fallas[id]; const monto=Number(document.getElementById('fr-monto')?.value);
+    if(!f) return; if(!(monto>0)) return toast('Poné cuánto te devolvió'); S.fallaPlata=null;
+    const movId=S.db.collection('_').doc().id, fecha=today(); const bt=S.db.batch();
+    bt.update(S.db.doc('compras/'+id), {estado:'reintegro', fechaRepuesto:fecha, monto, movId, repuestoId:null});
+    bt.update(S.db.doc('usuarios/'+cuentaOwner().id), {['cuentaMovs.'+movId]:{fecha, tipo:MOV_DEVOL, monto, concepto:`Falla ${prodName(f.fallaId||f.productoId)}${f.clienteId?' · '+clientName(f.clienteId):''}`, por:S.me, creado:Date.now(), fallaId:id}});
+    save(()=>bt.commit(), `Listo, ${money(monto)} acreditados en Cuenta`); });
   q('[data-falla-okyes]',b=>b.onclick=()=>{ const id=b.dataset.fallaOkyes, rid=document.getElementById('fr-sabor')?.value; S.fallaPick=null;
     save(()=>S.db.doc('compras/'+id).update({estado:'repuesto', fechaRepuesto:today(), repuestoId:rid||null}), `Listo, sumé 1 de ${prodName(rid)} al stock`); });
-  q('[data-falla-no]',b=>b.onclick=()=>save(()=>S.db.doc('compras/'+b.dataset.fallaNo).update({estado:'rechazado', fechaRepuesto:null, repuestoId:null}),'Marcado como no cambiado'));
-  q('[data-falla-undo]',b=>b.onclick=()=>save(()=>S.db.doc('compras/'+b.dataset.fallaUndo).update({estado:'pendiente', fechaRepuesto:null, repuestoId:null}),'Volvió a pendiente'));
+  // Si tenía una devolución en plata, también se saca de Cuenta
+  const fallaSet=(id,data,ok)=>{ const f=S.fallas[id]; const bt=S.db.batch(); bt.update(S.db.doc('compras/'+id), {...data, fechaRepuesto:null, repuestoId:null, monto:null, movId:null});
+    if(f?.movId) bt.update(S.db.doc('usuarios/'+cuentaOwner().id), {['cuentaMovs.'+f.movId]:firebase.firestore.FieldValue.delete()}); save(()=>bt.commit(), ok); };
+  q('[data-falla-no]',b=>b.onclick=()=>fallaSet(b.dataset.fallaNo,{estado:'rechazado'},'Marcado como no cambiado'));
+  q('[data-falla-undo]',b=>b.onclick=()=>fallaSet(b.dataset.fallaUndo,{estado:'pendiente'},S.fallas[b.dataset.fallaUndo]?.movId?'Volvió a pendiente y se sacó la plata de Cuenta':'Volvió a pendiente'));
   q('[data-falla-copy]',b=>b.onclick=async()=>{ try{ await navigator.clipboard.writeText(textoProveedor()); toast('Mensaje copiado'); }catch(e){ toast('No se pudo copiar'); } });
 
   const fk=document.getElementById('f-compra');
