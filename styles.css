@@ -181,3 +181,18 @@ details summary{cursor:pointer;font-weight:600;font-size:14px}
   table.cards td[colspan]{grid-column:1/-1}
   table.cards .split{justify-content:flex-start!important}
 }
+
+/* Compu: barra de secciones a la izquierda (en el celular queda arriba) */
+@media (min-width:1000px){
+  .top{position:fixed;inset:0 auto 0 0;width:236px;border-bottom:0;border-right:1px solid var(--line);box-shadow:inset 3px 0 0 var(--brand);overflow-y:auto;overscroll-behavior:contain}
+  .top-in{max-width:none;margin:0;padding:22px 14px 18px 18px;display:flex;flex-direction:column;gap:18px;min-height:100%}
+  .top-row{flex-direction:column;align-items:flex-start;gap:14px}
+  .brand{flex-direction:column;align-items:flex-start;gap:4px}
+  .who{flex-wrap:wrap;gap:8px}
+  .tabs{flex-direction:column;gap:2px;overflow:visible;margin:0}
+  .tab{text-align:left;padding:10px 12px;border-bottom:0;border-left:3px solid transparent;border-radius:0 10px 10px 0}
+  .tab:hover{background:var(--surface)}
+  .tab[aria-selected="true"]{border-left-color:var(--accent);background:var(--surface);box-shadow:0 1px 2px rgba(28,28,31,.05)}
+  main{margin-left:236px;margin-right:0;max-width:none;padding-inline:clamp(20px,3vw,40px)}
+  main > *{max-width:1180px}
+}
