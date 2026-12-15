@@ -148,6 +148,9 @@ const puntosTxt = n => new Intl.NumberFormat('es-AR').format(n||0);
 // Cuentas del catálogo: se vinculan solas con el cliente que tiene el mismo celular (sin tocar el nombre agendado).
 // Si el celular no está en la planilla, se crea un cliente nuevo. También se les copian los puntos para que los vean en el catálogo.
 let syncT=null, syncing=false, syncOtra=false;
+const estable = x => JSON.stringify(x, (k,v)=> v && typeof v==='object' && !Array.isArray(v) ? Object.keys(v).sort().reduce((o,kk)=>(o[kk]=v[kk],o),{}) : v);
+// En la cuenta se guardan los puntos SIN el regalo de bienvenida y el regalo aparte (el catálogo los suma). Así una planilla vieja abierta no pisa el total.
+const ptsCuenta = cid => puntosDe(cid).saldo - (S.clients[cid]?.cuentaUid ? BIENVENIDA : 0);
 function syncCuentasPronto(){ clearTimeout(syncT); syncT=setTimeout(syncCuentas, 1500); }
 async function syncCuentas(){
   if(syncing){ syncOtra=true; return; }
@@ -162,8 +165,8 @@ async function syncCuentas(){
         if(m){ cid=m.id; if(m.cuentaUid!==cu.id){ b.update(S.db.collection('clientes').doc(cid), {cuentaUid:cu.id}); n++; } }
         else { const ref=S.db.collection('clientes').doc(); cid=ref.id;
           b.set(ref, {nombre:`${cu.nombre||''} ${cu.apellido||''}`.trim().slice(0,50)||'Cliente del catálogo', contacto:cu.telTxt||cu.tel||'', creado:now, creadoPor:S.me, origen:'catalogo', cuentaUid:cu.id}); n++; }
-        b.update(S.db.collection('cuentas').doc(cu.id), {clienteId:cid, vinculado:now, puntos:puntosDe(cid).saldo, insignias:insigniasDe(cid), consumo:consumoDe(cid)}); n++;
-      } else { const pt=puntosDe(cid).saldo, ins=insigniasDe(cid), con=consumoDe(cid); if(cu.puntos!==pt || JSON.stringify(cu.insignias||[])!==JSON.stringify(ins) || JSON.stringify(cu.consumo||[])!==JSON.stringify(con)){ b.update(S.db.collection('cuentas').doc(cu.id), {puntos:pt, insignias:ins, consumo:con}); n++; } }
+        b.update(S.db.collection('cuentas').doc(cu.id), {clienteId:cid, vinculado:now, puntos:ptsCuenta(cid), bienvenida:BIENVENIDA, insignias:insigniasDe(cid), consumo:consumoDe(cid)}); n++;
+      } else { const pt=ptsCuenta(cid), ins=insigniasDe(cid), con=consumoDe(cid); if(cu.puntos!==pt || cu.bienvenida!==BIENVENIDA || estable(cu.insignias||[])!==estable(ins) || estable(cu.consumo||[])!==estable(con)){ b.update(S.db.collection('cuentas').doc(cu.id), {puntos:pt, bienvenida:BIENVENIDA, insignias:ins, consumo:con}); n++; } }
       if(n>400) break;
     }
     if(n) await b.commit();
@@ -190,7 +193,7 @@ function syncCatalogo(){
   const vs=Object.values(S.ventas);
   const pedidos=new Set(vs.map(v=>v.pedidoId||v.id)).size, vapesEntregados=vs.reduce((a,v)=>a+(Number(v.cantidad)||0),0);
   const pedidosEntregados=PEDIDOS_PREVIOS+pedidos;   // pedidos de antes de la planilla + los cargados (al 15/12/2026 daba 814)
-  if(JSON.stringify(items)===JSON.stringify(S.catalogo.items||[]) && S.catalogo.pedidos===pedidos && S.catalogo.vapesEntregados===vapesEntregados && S.catalogo.pedidosEntregados===pedidosEntregados) return;
+  if(estable(items)===estable(S.catalogo.items||[]) && S.catalogo.pedidos===pedidos && S.catalogo.vapesEntregados===vapesEntregados && S.catalogo.pedidosEntregados===pedidosEntregados) return;
   clearTimeout(catTimer); catTimer=setTimeout(()=>{ S.db.doc('catalogo/actual').set({items, pedidos, vapesEntregados, pedidosEntregados, actualizado:Date.now()},{merge:true}).catch(err=>{ console.error(err); S.catErr=err.code||'error'; scheduleRender(); }); },1200);
 }
 function viewPuntos(){
