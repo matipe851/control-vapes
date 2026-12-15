@@ -111,13 +111,38 @@ const esModeloBC = m => /bc ?pro|ebcreate/i.test(String(m||''));
 const BC_SUF = /\s*\(\s*(bc ?pro|ebcreate)\s*\)\s*$/i;
 // ---------- Programa de puntos ----------
 // 1 punto cada $100 pagados (con descuento aplicado). Cuentan las ventas desde PUNTOS_DESDE. No vencen.
-const PUNTOS_DESDE = '2026-12-08', PUNTOS_CADA = 100, CANJE_BC = 3500, CANJE_IK = 4100;
+const PUNTOS_DESDE = '2026-12-08', PUNTOS_CADA = 100, CANJE_BC = 3500, CANJE_IK = 4100, BIENVENIDA = 200;   // BIENVENIDA: puntos de regalo al crear cuenta en el catálogo
 const canjeCosto = pid => { const p=S.prods[pid]; return p && (esModeloBC(p.modelo)||BC_SUF.test(p.sabor)) ? CANJE_BC : CANJE_IK; };
 const puntosVenta = v => (v.canje || v.medio==='Fiado' || !v.fecha || v.fecha<PUNTOS_DESDE) ? 0 : Math.floor(ventaTotal(v)/PUNTOS_CADA);
 function puntosDe(cid){
   let gan=0, us=0;
   for(const v of Object.values(S.ventas)){ if(v.clienteId!==cid) continue; if(v.canje) us+=Number(v.puntos)||0; else gan+=puntosVenta(v); }
+  if(S.clients[cid]?.cuentaUid) gan+=BIENVENIDA;
   return {ganados:gan, usados:us, saldo:gan-us};
+}
+// Insignias que ve cada cliente en su cuenta del catálogo (salen de sus compras)
+function insigniasDe(cid){
+  const vs=Object.values(S.ventas).filter(v=>v.clienteId===cid && !v.canje && v.fecha);
+  const out=['Cuenta creada'];
+  if(!vs.length) return out;
+  const unid=vs.reduce((a,v)=>a+(Number(v.cantidad)||0),0);
+  const sabores=new Set(vs.map(v=>String(S.prods[v.productoId]?.sabor||'').replace(BC_SUF,'').trim().toLowerCase()).filter(Boolean));
+  const ice=vs.filter(v=>/ice|frost|mint|menthol/i.test(S.prods[v.productoId]?.sabor||'')).reduce((a,v)=>a+(Number(v.cantidad)||0),0);
+  const desde=vs.map(v=>v.fecha).sort()[0].slice(0,4);
+  out.push('Cliente desde '+desde);
+  if(unid>=5) out.push('5 vapes'); if(unid>=10) out.push('10 vapes'); if(unid>=25) out.push('25 vapes');
+  if(sabores.size>=3) out.push('Probó 3 sabores'); if(sabores.size>=5) out.push('Probó 5 sabores');
+  if(unid>=3 && ice/unid>=0.6) out.push('Fan del Ice');
+  if(Object.values(S.ventas).some(v=>v.clienteId===cid && v.canje)) out.push('Canjeó puntos');
+  return out;
+}
+// Lo que ya consumió cada cliente (todas sus compras, también las de antes de crear la cuenta): sabor, modelo y unidades
+function consumoDe(cid){
+  const m={};
+  for(const v of Object.values(S.ventas)){ if(v.clienteId!==cid || !v.fecha) continue; const pr=S.prods[v.productoId]; if(!pr) continue;
+    const sab=String(pr.sabor||'').replace(BC_SUF,'').trim(); if(!sab) continue; const mod=(esModeloBC(pr.modelo)||BC_SUF.test(pr.sabor))?'EBCREATE':'Ice King';
+    const k=mod+'|'+sab.toLowerCase(); const o=m[k]||(m[k]={s:sab, m:mod, u:0, f:''}); o.u+=Number(v.cantidad)||0; if(v.fecha>o.f) o.f=v.fecha; }
+  return Object.values(m).filter(o=>o.u>0).sort((a,b)=>b.u-a.u||b.f.localeCompare(a.f)).slice(0,30);
 }
 const puntosTxt = n => new Intl.NumberFormat('es-AR').format(n||0);
 // Cuentas del catálogo: se vinculan solas con el cliente que tiene el mismo celular (sin tocar el nombre agendado).
@@ -137,8 +162,8 @@ async function syncCuentas(){
         if(m){ cid=m.id; if(m.cuentaUid!==cu.id){ b.update(S.db.collection('clientes').doc(cid), {cuentaUid:cu.id}); n++; } }
         else { const ref=S.db.collection('clientes').doc(); cid=ref.id;
           b.set(ref, {nombre:`${cu.nombre||''} ${cu.apellido||''}`.trim().slice(0,50)||'Cliente del catálogo', contacto:cu.telTxt||cu.tel||'', creado:now, creadoPor:S.me, origen:'catalogo', cuentaUid:cu.id}); n++; }
-        b.update(S.db.collection('cuentas').doc(cu.id), {clienteId:cid, vinculado:now, puntos:puntosDe(cid).saldo}); n++;
-      } else { const pt=puntosDe(cid).saldo; if(cu.puntos!==pt){ b.update(S.db.collection('cuentas').doc(cu.id), {puntos:pt}); n++; } }
+        b.update(S.db.collection('cuentas').doc(cu.id), {clienteId:cid, vinculado:now, puntos:puntosDe(cid).saldo, insignias:insigniasDe(cid), consumo:consumoDe(cid)}); n++;
+      } else { const pt=puntosDe(cid).saldo, ins=insigniasDe(cid), con=consumoDe(cid); if(cu.puntos!==pt || JSON.stringify(cu.insignias||[])!==JSON.stringify(ins) || JSON.stringify(cu.consumo||[])!==JSON.stringify(con)){ b.update(S.db.collection('cuentas').doc(cu.id), {puntos:pt, insignias:ins, consumo:con}); n++; } }
       if(n>400) break;
     }
     if(n) await b.commit();
@@ -160,8 +185,10 @@ function syncCatalogo(){
   if(S.users[S.me]?.rol!=='admin' || !S.catReady || S.catErr || !Object.values(S.ready).every(Boolean)) return;
   if(!S.catalogo || !S.catalogo.telefono) return;            // todavía no se configuró
   const items=catalogoItems();
-  if(JSON.stringify(items)===JSON.stringify(S.catalogo.items||[])) return;
-  clearTimeout(catTimer); catTimer=setTimeout(()=>{ S.db.doc('catalogo/actual').set({items, actualizado:Date.now()},{merge:true}).catch(err=>{ console.error(err); S.catErr=err.code||'error'; scheduleRender(); }); },1200);
+  const vs=Object.values(S.ventas);
+  const pedidos=new Set(vs.map(v=>v.pedidoId||v.id)).size, vapesEntregados=vs.reduce((a,v)=>a+(Number(v.cantidad)||0),0);   // números reales, se actualizan con cada venta
+  if(JSON.stringify(items)===JSON.stringify(S.catalogo.items||[]) && S.catalogo.pedidos===pedidos && S.catalogo.vapesEntregados===vapesEntregados) return;
+  clearTimeout(catTimer); catTimer=setTimeout(()=>{ S.db.doc('catalogo/actual').set({items, pedidos, vapesEntregados, actualizado:Date.now()},{merge:true}).catch(err=>{ console.error(err); S.catErr=err.code||'error'; scheduleRender(); }); },1200);
 }
 function viewPuntos(){
   const ultimaDe=cid=>Object.values(S.ventas).filter(v=>v.clienteId===cid&&v.fecha).map(v=>v.fecha).sort().pop()||'';
@@ -174,7 +201,7 @@ function viewPuntos(){
     : r.saldo>=CANJE_BC ? `<span class="pill ok">Puede canjear EBCREATE</span> <span class="sub">le faltan ${puntosTxt(CANJE_IK-r.saldo)} para Ice King</span>`
     : `<span class="sub">le faltan ${puntosTxt(CANJE_BC-r.saldo)} para EBCREATE</span>`;
   const barra=r=>`<div style="background:var(--surface-2);border-radius:4px;height:8px;overflow:hidden;min-width:90px"><i style="display:block;height:100%;width:${Math.min(100,r.saldo/CANJE_IK*100).toFixed(1)}%;background:${r.saldo>=CANJE_BC?'var(--ok)':'var(--accent)'}"></i></div>`;
-  return `<section class="panel"><div class="panel-head"><div><h2>Puntos de clientes</h2><span class="sub">Ranking por puntos disponibles. 1 punto cada $${PUNTOS_CADA} pagados desde el ${fmtDate(PUNTOS_DESDE)}; los canjes (ventas con "Canje con puntos") se descuentan solos. Canje: ${puntosTxt(CANJE_BC)} EBCREATE · ${puntosTxt(CANJE_IK)} Ice King.</span></div></div>
+  return `<section class="panel"><div class="panel-head"><div><h2>Puntos de clientes</h2><span class="sub">Ranking por puntos disponibles. 1 punto cada $${PUNTOS_CADA} pagados desde el ${fmtDate(PUNTOS_DESDE)}; quien crea cuenta en el catálogo arranca con ${puntosTxt(BIENVENIDA)} de regalo; los canjes (ventas con "Canje con puntos") se descuentan solos. Canje: ${puntosTxt(CANJE_BC)} EBCREATE · ${puntosTxt(CANJE_IK)} Ice King.</span></div></div>
     <section class="kpis">
       <div class="kpi"><span class="l">Puntos en circulación</span><span class="v num">${puntosTxt(tot.saldo)}</span><span class="h">sin canjear</span></div>
       <div class="kpi"><span class="l">Pueden canjear ya</span><span class="v num">${pueden}</span><span class="h">cliente${pueden===1?'':'s'} con ${puntosTxt(CANJE_BC)} o más</span></div>
