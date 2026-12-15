@@ -44,6 +44,16 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
+    // Ruleta del catálogo: cada cuenta gira una sola vez (se crea el resultado y no se puede cambiar ni repetir)
+    match /ruleta/{uid} {
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['premio','t'])
+        && request.resource.data.premio in ['250','400','nada','vape']
+        && request.resource.data.t is int;
+      allow read: if (signedIn() && request.auth.uid == uid) || isAdmin();
+      allow update, delete: if isAdmin();
+    }
+
     // Catálogo online: lo lee cualquiera con el link, solo el administrador lo escribe
     match /catalogo/{id} { allow read: if true; allow write: if isAdmin(); }
 

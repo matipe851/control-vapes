@@ -114,10 +114,21 @@ const BC_SUF = /\s*\(\s*(bc ?pro|ebcreate)\s*\)\s*$/i;
 const PUNTOS_DESDE = '2026-12-08', PUNTOS_CADA = 100, CANJE_BC = 3500, CANJE_IK = 4100, BIENVENIDA = 200;   // BIENVENIDA: puntos de regalo al crear cuenta en el catálogo
 const canjeCosto = pid => { const p=S.prods[pid]; return p && (esModeloBC(p.modelo)||BC_SUF.test(p.sabor)) ? CANJE_BC : CANJE_IK; };
 const puntosVenta = v => (v.canje || v.medio==='Fiado' || !v.fecha || v.fecha<PUNTOS_DESDE) ? 0 : Math.floor(ventaTotal(v)/PUNTOS_CADA);
+// Ruleta del catálogo: premio en puntos del giro de la cuenta (250 o 400; el vape gratis se entrega aparte)
+const RULETA_PTS = {'250':250, '400':400};
+const ruletaPts = cid => { const u=S.clients[cid]?.cuentaUid; return u && S.ruleta?.[u] ? (RULETA_PTS[S.ruleta[u].premio]||0) : 0; };
+function ruletaHtml(){
+  const g=Object.entries(S.ruleta||{}); if(!g.length) return '';
+  const n=k=>g.filter(([,d])=>d.premio===k).length;
+  const quien=u=>{ const c=Object.values(S.clients).find(x=>x.cuentaUid===u); const cu=S.cuentas?.[u]; return c?.nombre || (cu?`${cu.nombre||''} ${cu.apellido||''}`.trim()+' (cuenta sin vincular)':'Cuenta '+u.slice(0,6)); };
+  const vapes=g.filter(([,d])=>d.premio==='vape');
+  return `<p class="sub" style="margin:0 0 12px">🎡 Ruleta del catálogo: <b>${g.length}</b> giro${g.length===1?'':'s'} · ${n('250')} × 250 pts · ${n('400')} × 400 pts · ${n('nada')} sin premio${vapes.length?` · <b>${vapes.length} vape${vapes.length===1?'':'s'} gratis</b>`:''}. Los puntos de la ruleta ya están sumados en el ranking.</p>
+    ${vapes.map(([u,d])=>`<p class="pill warn" style="display:inline-block;margin:0 6px 12px 0">🎁 Vape gratis de la ruleta: ${esc(quien(u))} (${fmtDate(new Date(d.t||0).toISOString().slice(0,10))}). Coordiná la entrega.</p>`).join('')}`;
+}
 function puntosDe(cid){
   let gan=0, us=0;
   for(const v of Object.values(S.ventas)){ if(v.clienteId!==cid) continue; if(v.canje) us+=Number(v.puntos)||0; else gan+=puntosVenta(v); }
-  if(S.clients[cid]?.cuentaUid) gan+=BIENVENIDA;
+  if(S.clients[cid]?.cuentaUid) gan+=BIENVENIDA+ruletaPts(cid);
   return {ganados:gan, usados:us, saldo:gan-us};
 }
 // Insignias que ve cada cliente en su cuenta del catálogo (salen de sus compras)
@@ -150,7 +161,8 @@ const puntosTxt = n => new Intl.NumberFormat('es-AR').format(n||0);
 let syncT=null, syncing=false, syncOtra=false;
 const estable = x => JSON.stringify(x, (k,v)=> v && typeof v==='object' && !Array.isArray(v) ? Object.keys(v).sort().reduce((o,kk)=>(o[kk]=v[kk],o),{}) : v);
 // En la cuenta se guardan los puntos SIN el regalo de bienvenida y el regalo aparte (el catálogo los suma). Así una planilla vieja abierta no pisa el total.
-const ptsCuenta = cid => puntosDe(cid).saldo - (S.clients[cid]?.cuentaUid ? BIENVENIDA : 0);
+// Lo mismo con la ruleta: el catálogo suma el premio que lee de la cuenta, así que acá se descuenta.
+const ptsCuenta = cid => puntosDe(cid).saldo - (S.clients[cid]?.cuentaUid ? BIENVENIDA + ruletaPts(cid) : 0);
 function syncCuentasPronto(){ clearTimeout(syncT); syncT=setTimeout(syncCuentas, 1500); }
 async function syncCuentas(){
   if(syncing){ syncOtra=true; return; }
@@ -214,6 +226,7 @@ function viewPuntos(){
       <div class="kpi"><span class="l">Puntos canjeados</span><span class="v num">${puntosTxt(tot.usados)}</span><span class="h">de ${puntosTxt(tot.ganados)} ganados</span></div>
       <div class="kpi"><span class="l">Con cuenta en el catálogo</span><span class="v num">${cuentas}</span><span class="h">ven sus puntos online</span></div>
     </section>
+    ${ruletaHtml()}
     ${filas.length?`<div class="tbl-wrap"><table><thead><tr><th class="r">#</th><th>Cliente</th><th class="r">Puntos</th><th></th><th class="r">Ganados</th><th class="r">Canjeados</th><th>Próximo canje</th><th>Última compra</th></tr></thead><tbody>
       ${filas.map((r,i)=>`<tr><td class="r num">${i+1}</td><td><b>${esc(r.c.nombre)}</b>${r.cuenta?' <span class="pill ok">Cuenta</span>':''}</td><td class="r num"><b>${puntosTxt(r.saldo)}</b></td><td>${barra(r)}</td><td class="r num">${puntosTxt(r.ganados)}</td><td class="r num">${r.usados?'−'+puntosTxt(r.usados):'—'}</td><td>${prox(r)}</td><td class="sub">${r.ult?fmtDate(r.ult):'—'}</td></tr>`).join('')}
     </tbody></table></div>`:`<p class="empty">Todavía ningún cliente sumó puntos. Se suman solos con las ventas que cargás desde el ${fmtDate(PUNTOS_DESDE)}.</p>`}
@@ -1762,7 +1775,7 @@ function sub(col, key){
     S[key]=m; if(col==='compras') S.fallas=fl; S.ready[col]=true; scheduleRender(); if(col==='ventas'||col==='clientes') syncCuentasPronto();
   }, err=>{ console.error(col, err); S.ready[col]=true; if(err.code==='permission-denied'){ scheduleRender(); } else toast('Se cortó la conexión. Recargá la página.'); }));
 }
-function stopData(){ unsubs.forEach(u=>u()); unsubs=[]; Object.keys(S.ready).forEach(k=>S.ready[k]=false); S.users={};S.prods={};S.clients={};S.ventas={};S.compras={};S.fallas={}; S.cuentas=null; }
+function stopData(){ unsubs.forEach(u=>u()); unsubs=[]; Object.keys(S.ready).forEach(k=>S.ready[k]=false); S.users={};S.prods={};S.clients={};S.ventas={};S.compras={};S.fallas={}; S.cuentas=null; S.ruleta=null; }
 function startData(uid){
   stopData(); S.me=uid;
   // usuarios first: the other reads only work once this person has a user record
@@ -1777,6 +1790,7 @@ function startData(uid){
         unsubs.push(S.db.collection('raspa').onSnapshot(snap=>{ const o={}; snap.docs.forEach(d=>o[d.id]={id:d.id,...d.data()}); S.raspa=o; S.raspaErr=null; scheduleRender(); }, err=>{ console.error('raspa',err); S.raspaErr=err.code||'error'; scheduleRender(); }));
         unsubs.push(S.db.doc('catalogo/raspa').onSnapshot(d=>{ S.raspaCfg=d.exists?d.data():null; scheduleRender(); }, err=>{ console.error('raspa cfg',err); }));
         unsubs.push(S.db.doc('catalogo/sorteo').onSnapshot(d=>{ S.sorteoCfg=d.exists?d.data():null; scheduleRender(); }, err=>{ console.error('sorteo cfg',err); }));
+        unsubs.push(S.db.collection('ruleta').onSnapshot(snap=>{ const o={}; snap.docs.forEach(d=>o[d.id]=d.data()); S.ruleta=o; scheduleRender(); }, err=>{ console.error('ruleta',err); }));
         unsubs.push(S.db.collection('cuentas').onSnapshot(snap=>{ const o={}; snap.docs.forEach(d=>o[d.id]={id:d.id,...d.data()}); S.cuentas=o; scheduleRender(); syncCuentasPronto(); }, err=>{ console.error('cuentas',err); }));
       }
       if(m[uid].rol==='admin') unsubs.push(S.db.collection('stats').onSnapshot(snap=>{ const o={}; snap.docs.forEach(d=>o[d.id]=d.data()); S.stats=o; scheduleRender(); }, err=>{ console.error('stats',err); S.stats=null; })); }
