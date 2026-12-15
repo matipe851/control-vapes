@@ -179,6 +179,8 @@ async function syncCuentas(){
           b.set(ref, {nombre:`${cu.nombre||''} ${cu.apellido||''}`.trim().slice(0,50)||'Cliente del catálogo', contacto:cu.telTxt||cu.tel||'', creado:now, creadoPor:S.me, origen:'catalogo', cuentaUid:cu.id}); n++; }
         b.update(S.db.collection('cuentas').doc(cu.id), {clienteId:cid, vinculado:now, puntos:ptsCuenta(cid), bienvenida:BIENVENIDA, insignias:insigniasDe(cid), consumo:consumoDe(cid)}); n++;
       } else { const pt=ptsCuenta(cid), ins=insigniasDe(cid), con=consumoDe(cid); if(cu.puntos!==pt || cu.bienvenida!==BIENVENIDA || estable(cu.insignias||[])!==estable(ins) || estable(cu.consumo||[])!==estable(con)){ b.update(S.db.collection('cuentas').doc(cu.id), {puntos:pt, bienvenida:BIENVENIDA, insignias:ins, consumo:con}); n++; } }
+      // reserva el celular de las cuentas viejas (las nuevas ya lo reservan solas) para que no se repita
+      if(S.telefonos && /^549\d{10}$/.test(cu.tel||'') && !S.telefonos[cu.tel]){ b.set(S.db.collection('telefonos').doc(cu.tel), {uid:cu.id}); S.telefonos[cu.tel]={uid:cu.id}; n++; }
       if(n>400) break;
     }
     if(n) await b.commit();
@@ -1775,7 +1777,7 @@ function sub(col, key){
     S[key]=m; if(col==='compras') S.fallas=fl; S.ready[col]=true; scheduleRender(); if(col==='ventas'||col==='clientes') syncCuentasPronto();
   }, err=>{ console.error(col, err); S.ready[col]=true; if(err.code==='permission-denied'){ scheduleRender(); } else toast('Se cortó la conexión. Recargá la página.'); }));
 }
-function stopData(){ unsubs.forEach(u=>u()); unsubs=[]; Object.keys(S.ready).forEach(k=>S.ready[k]=false); S.users={};S.prods={};S.clients={};S.ventas={};S.compras={};S.fallas={}; S.cuentas=null; S.ruleta=null; }
+function stopData(){ unsubs.forEach(u=>u()); unsubs=[]; Object.keys(S.ready).forEach(k=>S.ready[k]=false); S.users={};S.prods={};S.clients={};S.ventas={};S.compras={};S.fallas={}; S.cuentas=null; S.ruleta=null; S.telefonos=null; }
 function startData(uid){
   stopData(); S.me=uid;
   // usuarios first: the other reads only work once this person has a user record
@@ -1790,6 +1792,7 @@ function startData(uid){
         unsubs.push(S.db.collection('raspa').onSnapshot(snap=>{ const o={}; snap.docs.forEach(d=>o[d.id]={id:d.id,...d.data()}); S.raspa=o; S.raspaErr=null; scheduleRender(); }, err=>{ console.error('raspa',err); S.raspaErr=err.code||'error'; scheduleRender(); }));
         unsubs.push(S.db.doc('catalogo/raspa').onSnapshot(d=>{ S.raspaCfg=d.exists?d.data():null; scheduleRender(); }, err=>{ console.error('raspa cfg',err); }));
         unsubs.push(S.db.doc('catalogo/sorteo').onSnapshot(d=>{ S.sorteoCfg=d.exists?d.data():null; scheduleRender(); }, err=>{ console.error('sorteo cfg',err); }));
+        unsubs.push(S.db.collection('telefonos').onSnapshot(snap=>{ const o={}; snap.docs.forEach(d=>o[d.id]=d.data()); S.telefonos=o; syncCuentasPronto(); }, err=>{ console.error('telefonos',err); }));
         unsubs.push(S.db.collection('ruleta').onSnapshot(snap=>{ const o={}; snap.docs.forEach(d=>o[d.id]=d.data()); S.ruleta=o; scheduleRender(); }, err=>{ console.error('ruleta',err); }));
         unsubs.push(S.db.collection('cuentas').onSnapshot(snap=>{ const o={}; snap.docs.forEach(d=>o[d.id]={id:d.id,...d.data()}); S.cuentas=o; scheduleRender(); syncCuentasPronto(); }, err=>{ console.error('cuentas',err); }));
       }

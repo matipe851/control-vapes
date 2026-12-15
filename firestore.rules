@@ -39,9 +39,18 @@ service cloud.firestore {
         && request.resource.data.email is string && request.resource.data.email.size() <= 80
         && request.resource.data.tel is string && request.resource.data.tel.matches('549[0-9]{10}')
         && request.resource.data.telTxt is string && request.resource.data.telTxt.size() <= 20
-        && request.resource.data.creado is int;
+        && request.resource.data.creado is int
+        // el celular tiene que quedar reservado para esta cuenta en la misma operación (no se repiten celulares)
+        && getAfter(/databases/$(database)/documents/telefonos/$(request.resource.data.tel)).data.uid == request.auth.uid;
       allow read: if (signedIn() && request.auth.uid == uid) || isAdmin();
       allow update, delete: if isAdmin();
+    }
+
+    // Celulares ya usados por una cuenta del catálogo: se reservan una sola vez (no se pueden pisar)
+    match /telefonos/{tel} {
+      allow create: if isAdmin() || (signedIn() && tel.matches('549[0-9]{10}')
+        && request.resource.data.keys().hasOnly(['uid']) && request.resource.data.uid == request.auth.uid);
+      allow read, update, delete: if isAdmin();
     }
 
     // Ruleta del catálogo: cada cuenta gira una sola vez (se crea el resultado y no se puede cambiar ni repetir)
