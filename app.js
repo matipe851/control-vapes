@@ -180,15 +180,18 @@ function migrarEBCREATE(){
   const viejos=Object.values(S.prods).filter(p=>/\(\s*bc ?pro\s*\)\s*$/i.test(p.sabor||'')); migroEB=true; if(!viejos.length) return;
   const b=S.db.batch(); viejos.forEach(p=>b.update(S.db.doc('productos/'+p.id),{sabor:nombreConModelo(p.sabor,'EBCREATE BC PRO')})); b.commit().catch(err=>{ console.error(err); migroEB=false; });
 }
+// Pedidos vendidos antes de cargar ventas en la planilla (Matias: 814 pedidos totales al 15/12/2026, con 61 cargados)
+const PEDIDOS_PREVIOS = 814 - 61;
 let catTimer=null;
 function syncCatalogo(){
   if(S.users[S.me]?.rol!=='admin' || !S.catReady || S.catErr || !Object.values(S.ready).every(Boolean)) return;
   if(!S.catalogo || !S.catalogo.telefono) return;            // todavía no se configuró
   const items=catalogoItems();
   const vs=Object.values(S.ventas);
-  const pedidos=new Set(vs.map(v=>v.pedidoId||v.id)).size, vapesEntregados=vs.reduce((a,v)=>a+(Number(v.cantidad)||0),0);   // números reales, se actualizan con cada venta
-  if(JSON.stringify(items)===JSON.stringify(S.catalogo.items||[]) && S.catalogo.pedidos===pedidos && S.catalogo.vapesEntregados===vapesEntregados) return;
-  clearTimeout(catTimer); catTimer=setTimeout(()=>{ S.db.doc('catalogo/actual').set({items, pedidos, vapesEntregados, actualizado:Date.now()},{merge:true}).catch(err=>{ console.error(err); S.catErr=err.code||'error'; scheduleRender(); }); },1200);
+  const pedidos=new Set(vs.map(v=>v.pedidoId||v.id)).size, vapesEntregados=vs.reduce((a,v)=>a+(Number(v.cantidad)||0),0);
+  const pedidosEntregados=PEDIDOS_PREVIOS+pedidos;   // pedidos de antes de la planilla + los cargados (al 15/12/2026 daba 814)
+  if(JSON.stringify(items)===JSON.stringify(S.catalogo.items||[]) && S.catalogo.pedidos===pedidos && S.catalogo.vapesEntregados===vapesEntregados && S.catalogo.pedidosEntregados===pedidosEntregados) return;
+  clearTimeout(catTimer); catTimer=setTimeout(()=>{ S.db.doc('catalogo/actual').set({items, pedidos, vapesEntregados, pedidosEntregados, actualizado:Date.now()},{merge:true}).catch(err=>{ console.error(err); S.catErr=err.code||'error'; scheduleRender(); }); },1200);
 }
 function viewPuntos(){
   const ultimaDe=cid=>Object.values(S.ventas).filter(v=>v.clienteId===cid&&v.fecha).map(v=>v.fecha).sort().pop()||'';
