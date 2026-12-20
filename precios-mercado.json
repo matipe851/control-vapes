@@ -1,5 +1,5 @@
 {
- "actualizado": "2026-12-19T16:02:25Z",
+ "actualizado": "2026-12-20T16:19:47Z",
  "minimo": 32990,
  "promedio": 33445,
  "tiendas": [
@@ -15,11 +15,6 @@
   }
  ],
  "historial": [
-  {
-   "fecha": "2026-10-19",
-   "minimo": 31990,
-   "promedio": 32445
-  },
   {
    "fecha": "2026-10-20",
    "minimo": 31990,
@@ -314,11 +309,16 @@
    "fecha": "2026-12-19",
    "minimo": 32990,
    "promedio": 33445
+  },
+  {
+   "fecha": "2026-12-20",
+   "minimo": 32990,
+   "promedio": 33445
   }
  ],
  "modelos": {
   "ik": {
-   "actualizado": "2026-12-19T16:02:25Z",
+   "actualizado": "2026-12-20T16:19:47Z",
    "minimo": 32990,
    "promedio": 33445,
    "tiendas": [
@@ -334,11 +334,6 @@
     }
    ],
    "historial": [
-    {
-     "fecha": "2026-10-19",
-     "minimo": 31990,
-     "promedio": 32445
-    },
     {
      "fecha": "2026-10-20",
      "minimo": 31990,
@@ -633,11 +628,16 @@
      "fecha": "2026-12-19",
      "minimo": 32990,
      "promedio": 33445
+    },
+    {
+     "fecha": "2026-12-20",
+     "minimo": 32990,
+     "promedio": 33445
     }
    ]
   },
   "bc": {
-   "actualizado": "2026-12-19T16:02:25Z",
+   "actualizado": "2026-12-20T16:19:47Z",
    "minimo": 26990,
    "promedio": 28963,
    "tiendas": [
@@ -710,6 +710,11 @@
     },
     {
      "fecha": "2026-12-19",
+     "minimo": 26990,
+     "promedio": 28963
+    },
+    {
+     "fecha": "2026-12-20",
      "minimo": 26990,
      "promedio": 28963
     }
