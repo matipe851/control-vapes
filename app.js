@@ -106,6 +106,8 @@ function catalogoItems(){
     return {id:p.id, sabor:saborCatalogo(p), emoji:frutaDe(p.sabor)||'💨', ice:esIce(p.sabor), precio, pocas:st>0&&st<=2, max:Math.max(st,0), agotado:st<=0, nuevo, v7};
   }).filter(Boolean).sort((a,b)=>a.sabor.localeCompare(b.sabor));
 }
+// Los Flavor Beast viajan aparte (itemsFB): una versión vieja del catálogo no los conoce y los mostraría como Ice King
+const itemsPorMarca = () => { const t=catalogoItems(), fb=i=>FB_SUF.test(i.sabor); return {items:t.filter(i=>!fb(i)), itemsFB:t.filter(fb)}; };
 const MODELOS = () => [...new Set(['Elf Bar Ice King','EBCREATE BC PRO','Flavor Beast',...Object.values(S.prods).map(p=>p.modelo).filter(Boolean)])];
 const esModeloBC = m => /bc ?pro|ebcreate/i.test(String(m||''));
 const BC_SUF = /\s*\(\s*(bc ?pro|ebcreate)\s*\)\s*$/i;
@@ -209,12 +211,12 @@ let catTimer=null;
 function syncCatalogo(){
   if(S.users[S.me]?.rol!=='admin' || !S.catReady || S.catErr || !Object.values(S.ready).every(Boolean)) return;
   if(!S.catalogo || !S.catalogo.telefono) return;            // todavía no se configuró
-  const items=catalogoItems();
+  const {items, itemsFB}=itemsPorMarca();
   const vs=Object.values(S.ventas);
   const pedidos=new Set(vs.map(v=>v.pedidoId||v.id)).size, vapesEntregados=vs.reduce((a,v)=>a+(Number(v.cantidad)||0),0);
   const pedidosEntregados=PEDIDOS_PREVIOS+pedidos;   // pedidos de antes de la planilla + los cargados (al 15/12/2026 daba 814)
-  if(estable(items)===estable(S.catalogo.items||[]) && S.catalogo.pedidos===pedidos && S.catalogo.vapesEntregados===vapesEntregados && S.catalogo.pedidosEntregados===pedidosEntregados) return;
-  clearTimeout(catTimer); catTimer=setTimeout(()=>{ S.db.doc('catalogo/actual').set({items, pedidos, vapesEntregados, pedidosEntregados, actualizado:Date.now()},{merge:true}).catch(err=>{ console.error(err); S.catErr=err.code||'error'; scheduleRender(); }); },1200);
+  if(estable(items)===estable(S.catalogo.items||[]) && estable(itemsFB)===estable(S.catalogo.itemsFB||[]) && S.catalogo.pedidos===pedidos && S.catalogo.vapesEntregados===vapesEntregados && S.catalogo.pedidosEntregados===pedidosEntregados) return;
+  clearTimeout(catTimer); catTimer=setTimeout(()=>{ S.db.doc('catalogo/actual').set({items, itemsFB, pedidos, vapesEntregados, pedidosEntregados, actualizado:Date.now()},{merge:true}).catch(err=>{ console.error(err); S.catErr=err.code||'error'; scheduleRender(); }); },1200);
 }
 function viewPuntos(){
   const ultimaDe=cid=>Object.values(S.ventas).filter(v=>v.clienteId===cid&&v.fecha).map(v=>v.fecha).sort().pop()||'';
@@ -1526,7 +1528,7 @@ function bindApp(){
   const fcat=document.getElementById('f-cat');
   if(fcat) fcat.onsubmit=e=>{ e.preventDefault(); const txt=document.getElementById('cat-tel').value.trim(); const num=waNumber(txt);
     if(!num) return toast('Ese número no parece un celular válido');
-    save(()=>S.db.doc('catalogo/actual').set({telefono:num, telefonoTxt:txt, titulo:document.getElementById('cat-tit').value.trim()||MSG_HEADER, promo:document.getElementById('cat-promo').value.trim(), promoBC:document.getElementById('cat-promo-bc').value.trim(), promoFB:document.getElementById('cat-promo-fb').value.trim(), entrega:document.getElementById('cat-entrega').value.trim(), alias:document.getElementById('cat-alias').value.trim().replace(/\s+/g,''), mpLink:(v=>/^https:\/\/\S+$/.test(v)?v:'')(document.getElementById('cat-mplink').value.trim()), activo:document.getElementById('cat-act').checked, items:catalogoItems(), actualizado:Date.now()},{merge:true}), 'Catálogo publicado'); };
+    save(()=>S.db.doc('catalogo/actual').set({telefono:num, telefonoTxt:txt, titulo:document.getElementById('cat-tit').value.trim()||MSG_HEADER, promo:document.getElementById('cat-promo').value.trim(), promoBC:document.getElementById('cat-promo-bc').value.trim(), promoFB:document.getElementById('cat-promo-fb').value.trim(), entrega:document.getElementById('cat-entrega').value.trim(), alias:document.getElementById('cat-alias').value.trim().replace(/\s+/g,''), mpLink:(v=>/^https:\/\/\S+$/.test(v)?v:'')(document.getElementById('cat-mplink').value.trim()), activo:document.getElementById('cat-act').checked, ...itemsPorMarca(), actualizado:Date.now()},{merge:true}), 'Catálogo publicado'); };
   if(S.tab==='asesor'){ cargarBlue(); cargarMercado(); }
   q('[data-ase-all]',b=>b.onclick=async()=>{ const v=Number(b.dataset.v); if(!(v>0)) return; const mk=b.dataset.mod; const ids=Object.values(S.prods).filter(p=>!mk||modKey(p)===mk).map(p=>p.id);
     await save(async()=>{ for(const id of ids) await aplicarPrecio(id, v); }, `Precio ${money(v)} aplicado a ${ids.length} sabores${mk?` de ${MOD_NOM[mk]}`:''}`); });
