@@ -106,12 +106,18 @@ function catalogoItems(){
     return {id:p.id, sabor:saborCatalogo(p), emoji:frutaDe(p.sabor)||'💨', ice:esIce(p.sabor), precio, pocas:st>0&&st<=2, max:Math.max(st,0), agotado:st<=0, nuevo, v7};
   }).filter(Boolean).sort((a,b)=>a.sabor.localeCompare(b.sabor));
 }
-const MODELOS = () => [...new Set(['Elf Bar Ice King','EBCREATE BC PRO',...Object.values(S.prods).map(p=>p.modelo).filter(Boolean)])];
+const MODELOS = () => [...new Set(['Elf Bar Ice King','EBCREATE BC PRO','Flavor Beast',...Object.values(S.prods).map(p=>p.modelo).filter(Boolean)])];
 const esModeloBC = m => /bc ?pro|ebcreate/i.test(String(m||''));
 const BC_SUF = /\s*\(\s*(bc ?pro|ebcreate)\s*\)\s*$/i;
+// Flavor Beast (50K): sus sabores terminan en "(Flavor Beast)", igual acá y en el catálogo
+const FB_SUF = /\s*\(\s*flavou?r ?beast\s*\)\s*$/i;
+const esModeloFB = m => /flavou?r ?beast/i.test(String(m||''));
+const sinMarca = s => String(s||'').replace(BC_SUF,'').replace(FB_SUF,'').trim();
+const MOD_NOM = {ik:'Ice King', bc:'EBCREATE', fb:'Flavor Beast'};
 // ---------- Programa de puntos ----------
 // 1 punto cada $100 pagados (con descuento aplicado). Cuentan las ventas desde PUNTOS_DESDE. No vencen.
 const PUNTOS_DESDE = '2026-12-08', PUNTOS_CADA = 100, CANJE_BC = 3500, CANJE_IK = 4100, BIENVENIDA = 200;   // BIENVENIDA: puntos de regalo al crear cuenta en el catálogo
+const sinCanje = pid => modKey(S.prods[pid])==='fb';   // Flavor Beast todavía no tiene canje con puntos definido
 const canjeCosto = pid => { const p=S.prods[pid]; return p && (esModeloBC(p.modelo)||BC_SUF.test(p.sabor)) ? CANJE_BC : CANJE_IK; };
 const puntosVenta = v => (v.canje || v.medio==='Fiado' || !v.fecha || v.fecha<PUNTOS_DESDE) ? 0 : Math.floor(ventaTotal(v)/PUNTOS_CADA);
 // Ruleta del catálogo: premio en puntos del giro de la cuenta (250 o 400; el vape gratis se entrega aparte)
@@ -137,7 +143,7 @@ function insigniasDe(cid){
   const out=['Cuenta creada'];
   if(!vs.length) return out;
   const unid=vs.reduce((a,v)=>a+(Number(v.cantidad)||0),0);
-  const sabores=new Set(vs.map(v=>String(S.prods[v.productoId]?.sabor||'').replace(BC_SUF,'').trim().toLowerCase()).filter(Boolean));
+  const sabores=new Set(vs.map(v=>sinMarca(S.prods[v.productoId]?.sabor).toLowerCase()).filter(Boolean));
   const ice=vs.filter(v=>/ice|frost|mint|menthol/i.test(S.prods[v.productoId]?.sabor||'')).reduce((a,v)=>a+(Number(v.cantidad)||0),0);
   const desde=vs.map(v=>v.fecha).sort()[0].slice(0,4);
   out.push('Cliente desde '+desde);
@@ -151,7 +157,7 @@ function insigniasDe(cid){
 function consumoDe(cid){
   const m={};
   for(const v of Object.values(S.ventas)){ if(v.clienteId!==cid || !v.fecha) continue; const pr=S.prods[v.productoId]; if(!pr) continue;
-    const sab=String(pr.sabor||'').replace(BC_SUF,'').trim(); if(!sab) continue; const mod=(esModeloBC(pr.modelo)||BC_SUF.test(pr.sabor))?'EBCREATE':'Ice King';
+    const sab=sinMarca(pr.sabor); if(!sab) continue; const mod=MOD_NOM[modKey(pr)];
     const k=mod+'|'+sab.toLowerCase(); const o=m[k]||(m[k]={s:sab, m:mod, u:0, f:''}); o.u+=Number(v.cantidad)||0; if(v.fecha>o.f) o.f=v.fecha; }
   return Object.values(m).filter(o=>o.u>0).sort((a,b)=>b.u-a.u||b.f.localeCompare(a.f)).slice(0,30);
 }
@@ -189,8 +195,8 @@ async function syncCuentas(){
   if(syncOtra){ syncOtra=false; syncCuentasPronto(); }
 }
 // en la planilla los sabores de EBCREATE terminan en "(EBCREATE)"; al catálogo se le manda "(BC Pro)", que es lo que usa para separar las marcas
-const nombreConModelo = (sabor, modelo) => { const base=String(sabor||'').replace(BC_SUF,'').trim(); return esModeloBC(modelo) ? `${base} (EBCREATE)` : base; };
-const saborCatalogo = p => (BC_SUF.test(p.sabor)||esModeloBC(p.modelo)) ? `${String(p.sabor).replace(BC_SUF,'').trim()} (BC Pro)` : p.sabor;
+const nombreConModelo = (sabor, modelo) => { const base=sinMarca(sabor); return esModeloFB(modelo) ? `${base} (Flavor Beast)` : esModeloBC(modelo) ? `${base} (EBCREATE)` : base; };
+const saborCatalogo = p => modKey(p)==='fb' ? `${sinMarca(p.sabor)} (Flavor Beast)` : (BC_SUF.test(p.sabor)||esModeloBC(p.modelo)) ? `${String(p.sabor).replace(BC_SUF,'').trim()} (BC Pro)` : p.sabor;
 let migroEB=false;
 function migrarEBCREATE(){
   if(migroEB || S.users[S.me]?.rol!=='admin' || !S.ready.productos) return;
@@ -249,6 +255,7 @@ function viewCatalogo(){
       <label>Título<input id="cat-tit" maxlength="60" value="${esc(c.titulo||MSG_HEADER)}"></label>
       <label style="grid-column:1/-1">Oferta Ice King (se muestra bien grande; formato "2 x $55.000")<input id="cat-promo" maxlength="160" placeholder="2 x $55.000" value="${esc(c.promo||'')}"></label>
       <label style="grid-column:1/-1">Oferta EBCREATE BC Pro (formato "2 x $50.000")<input id="cat-promo-bc" maxlength="160" placeholder="2 x $50.000" value="${esc(c.promoBC??'2 x $49.500')}"></label>
+      <label style="grid-column:1/-1">Oferta Flavor Beast (formato "2 x $55.000"; vacío = sin oferta)<input id="cat-promo-fb" maxlength="160" placeholder="2 x $55.000" value="${esc(c.promoFB||'')}"></label>
       <label>Alias de Mercado Pago (va en el mensaje del pedido)<input id="cat-alias" maxlength="40" placeholder="tu.alias.mp" value="${esc(c.alias||'')}"></label>
       <label>Link de pago de Mercado Pago (botón "Pagar con Mercado Pago" en el catálogo)<input id="cat-mplink" maxlength="200" placeholder="https://link.mercadopago.com.ar/..." value="${esc(c.mpLink||'')}"></label>
       <label style="grid-column:1/-1">Entrega (se muestra en "Cómo comprar"; por ejemplo "Entregamos en CABA, coordinamos por WhatsApp")<input id="cat-entrega" maxlength="160" placeholder="Entregamos en CABA, coordinamos por WhatsApp" value="${esc(c.entrega||'')}"></label>
@@ -483,7 +490,7 @@ function viewBulk(){
 // ---------- Fiado ----------
 const esFiado = v => v.medio==='Fiado';
 // ---------- color por sabor ----------
-const FLAVORS=[[/golden/i,'#e0a419'],[/triple ?berry|mixed ?berry/i,'#b0306a'],[/black ?berry|mora\b/i,'#4b2a6b'],[/black ?mint/i,'#17614f'],[/water ?melon|sand[ií]a/i,'#e2445c'],[/grape|uva/i,'#7b4fc9'],[/blue ?razz|blueberry|ar[aá]ndano/i,'#2f6fe4'],[/mango/i,'#f0961c'],[/peach|durazno/i,'#f08a63'],[/mint|menta|menthol/i,'#1fae8c'],[/cranberry|pineapple|anan[aá]/i,'#c23452'],[/apple|manzana/i,'#5eb233'],[/dragon/i,'#d93f9b'],[/straw|frutilla|fresa/i,'#ea3f6b'],[/melon/i,'#86bf3e'],[/lemon|lim[oó]n/i,'#e2c21b'],[/cola/i,'#8a5a3c']];
+const FLAVORS=[[/golden/i,'#e0a419'],[/triple ?berry|mixed ?berry/i,'#b0306a'],[/black ?berry|mora\b/i,'#4b2a6b'],[/black ?mint/i,'#17614f'],[/banana|pl[aá]tano/i,'#e3b91f'],[/cherry|cereza/i,'#c2183f'],[/water ?melon|sand[ií]a/i,'#e2445c'],[/grape|uva/i,'#7b4fc9'],[/blue ?razz|blueberry|ar[aá]ndano/i,'#2f6fe4'],[/mango/i,'#f0961c'],[/peach|durazno/i,'#f08a63'],[/mint|menta|menthol/i,'#1fae8c'],[/cranberry|pineapple|anan[aá]/i,'#c23452'],[/apple|manzana/i,'#5eb233'],[/dragon/i,'#d93f9b'],[/straw|frutilla|fresa/i,'#ea3f6b'],[/melon/i,'#86bf3e'],[/lemon|lim[oó]n/i,'#e2c21b'],[/cola/i,'#8a5a3c']];
 const flavorColor = name => { const f=FLAVORS.find(([re])=>re.test(String(name||''))); return f?f[1]:null; };
 const flDot = name => { const c=flavorColor(name); return c?`<i class="fl" style="--fl:${c}" aria-hidden="true"></i>`:''; };
 // ---------- saldo en cuenta (solo admin) ----------
@@ -754,7 +761,7 @@ function viewProyeccion(){
   const diasMes=new Date(y,mo+1,0).getDate(), quedan=diasMes-dia;
   const mk=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}`;
   const kCur=mk(now); const pd=new Date(y,mo-1,1); const kPrev=mk(pd); const mPrev=MES[pd.getMonth()];
-  const nuevo=()=>({t:0,u:0,g:0,ik:0,bc:0});
+  const nuevo=()=>({t:0,u:0,g:0,ik:0,bc:0,fb:0});
   const cur=nuevo(), prev=nuevo(), prevHasta=nuevo(), porMes={};
   Object.values(S.ventas).forEach(v=>{ const k=v.fecha?.slice(0,7); if(!k) return;
     const t=ventaTotal(v), u=v.canje?0:(Number(v.cantidad)||0), g=ventaGanancia(v), m=modKey(S.prods[v.productoId]);
@@ -798,15 +805,15 @@ function viewProyeccion(){
     : h.actual ? '<span class="pill mid">En curso</span>'
     : (okU(h)||okG(h)) ? `<span class="pill warn">Solo ${okU(h)?'unidades':'ganancia'}</span>` : '<span class="pill bad">No cumplido</span>';
   const celda=(hecho,meta,fmt)=> meta!=null ? `${fmt(hecho)} <span class="sub">/ ${fmt(meta)} · ${Math.round(hecho/(meta||1)*100)}%</span>` : fmt(hecho);
-  const tabla = filas.length ? `<div class="panel-head" style="margin-top:18px"><div><h2>Objetivo mes a mes</h2><span class="sub">Se mide en unidades vendidas y en ganancia (no en facturación, porque Ice King y EBCREATE tienen precios distintos). Objetivo = promedio mensual de todos los meses anteriores + ${Math.round(OBJ_CRECER*100)}%${medibles?` · cumpliste ${cumplidos} de ${medibles}`:''}</span></div></div>
-    <div class="tbl-wrap"><table><thead><tr><th>Mes</th><th class="r">Unidades</th><th class="r">Ice King / EBCREATE</th><th class="r">Ganancia</th><th>Estado</th></tr></thead><tbody>${filas.slice().reverse().map(h=>`<tr><td>${h.l}${h.actual?' <span class="sub">(este mes)</span>':''}</td><td class="r num">${celda(h.o.u,h.ob?.u,x=>n0.format(Math.round(x)))}</td><td class="r num">${h.o.ik} / ${h.o.bc}</td><td class="r num">${celda(h.o.g,h.ob?.g,money)}</td><td>${estado(h)}</td></tr>`).join('')}</tbody></table></div>` : '';
+  const tabla = filas.length ? `<div class="panel-head" style="margin-top:18px"><div><h2>Objetivo mes a mes</h2><span class="sub">Se mide en unidades vendidas y en ganancia (no en facturación, porque cada marca tiene su precio). Objetivo = promedio mensual de todos los meses anteriores + ${Math.round(OBJ_CRECER*100)}%${medibles?` · cumpliste ${cumplidos} de ${medibles}`:''}</span></div></div>
+    <div class="tbl-wrap"><table><thead><tr><th>Mes</th><th class="r">Unidades</th><th class="r">Ice King / EBCREATE / Flavor Beast</th><th class="r">Ganancia</th><th>Estado</th></tr></thead><tbody>${filas.slice().reverse().map(h=>`<tr><td>${h.l}${h.actual?' <span class="sub">(este mes)</span>':''}</td><td class="r num">${celda(h.o.u,h.ob?.u,x=>n0.format(Math.round(x)))}</td><td class="r num">${h.o.ik} / ${h.o.bc} / ${h.o.fb}</td><td class="r num">${celda(h.o.g,h.ob?.g,money)}</td><td>${estado(h)}</td></tr>`).join('')}</tbody></table></div>` : '';
 
   return `<section class="panel"><div class="panel-head"><div><h2>Proyección del mes</h2><span class="sub">${MES[mo]} · día ${dia} de ${diasMes} · según el ritmo que llevás${dia<5?' (todavía es temprano, puede variar bastante)':''}</span></div></div>
     ${cur.t||cur.u?`
     <section class="kpis" style="margin-bottom:14px">
       <div class="kpi"><span class="l">Objetivo de unidades</span><span class="v num">${obj?u(obj.u):'—'}</span><span class="h">${obj?est(cur.u,obj.u,proy.u):'Todavía no hay meses anteriores'}</span></div>
       <div class="kpi"><span class="l">Objetivo de ganancia</span><span class="v num">${obj?money(obj.g):'—'}</span><span class="h">${obj?est(cur.g,obj.g,proy.g):'Todavía no hay meses anteriores'}</span></div>
-      <div class="kpi"><span class="l">Unidades hasta hoy</span><span class="v num">${u(cur.u)}</span><span class="h">${cur.ik} Ice King · ${cur.bc} EBCREATE${uHasta==null?'':` · <span style="color:${uHasta>=0?'var(--ok)':'var(--bad)'}">${uHasta>=0?'+':''}${uHasta}%</span> vs ${mPrev}`}</span></div>
+      <div class="kpi"><span class="l">Unidades hasta hoy</span><span class="v num">${u(cur.u)}</span><span class="h">${cur.ik} Ice King · ${cur.bc} EBCREATE${cur.fb?` · ${cur.fb} Flavor Beast`:''}${uHasta==null?'':` · <span style="color:${uHasta>=0?'var(--ok)':'var(--bad)'}">${uHasta>=0?'+':''}${uHasta}%</span> vs ${mPrev}`}</span></div>
       <div class="kpi"><span class="l">Ganancia hasta hoy</span><span class="v num">${money(cur.g)}</span><span class="h">${cur.u?`${money(cur.g/cur.u)} por vape`:''}${gHasta==null?'':` · <span style="color:${gHasta>=0?'var(--ok)':'var(--bad)'}">${gHasta>=0?'+':''}${gHasta}%</span> vs ${mPrev}`}</span></div>
       <div class="kpi"><span class="l">Estimado a fin de mes</span><span class="v num">${u(proy.u)}</span><span class="h">${money(proy.g)} de ganancia · ${money(proy.t)} facturados</span></div>
     </section>
@@ -1012,8 +1019,8 @@ async function cargarBlue(force){
 }
 
 // ---------- Asesor financiero ----------
-const ASE_DEF={margen:35, ref:32990, refBC:26990, redondeo:500, refModo:'min'};
-const ASE_MODS=[['ik','Ice King'],['bc','EBCREATE BC Pro']];
+const ASE_DEF={margen:35, ref:32990, refBC:26990, refFB:0, redondeo:500, refModo:'min'};
+const ASE_MODS=[['ik','Ice King'],['bc','EBCREATE BC Pro'],['fb','Flavor Beast']];
 const MERCADO_URL='https://raw.githubusercontent.com/matipe851/control-vapes/main/precios-mercado.json';
 const MERCADO_RUN='https://github.com/matipe851/control-vapes/actions/workflows/precios-mercado.yml';
 async function cargarMercado(force){
@@ -1022,11 +1029,11 @@ async function cargarMercado(force){
   catch(e){ console.error(e); S.mercado=S.mercado||null; S.mercErr='No se pudieron leer los precios de mercado.'; }
   S.mercPend=false; scheduleRender();
 }
-const modKey = p => (esModeloBC(p?.modelo) || BC_SUF.test(p?.sabor||'')) ? 'bc' : 'ik';
+const modKey = p => (esModeloFB(p?.modelo) || FB_SUF.test(p?.sabor||'')) ? 'fb' : (esModeloBC(p?.modelo) || BC_SUF.test(p?.sabor||'')) ? 'bc' : 'ik';
 // precios de mercado de un modelo (el archivo viejo solo tenía Ice King arriba de todo)
 const mercadoDe = mk => S.mercado?.modelos?.[mk] || (mk==='ik' && S.mercado?.minimo ? S.mercado : null);
 function aseCfg(){ let c={}; try{ c=JSON.parse(ssGet('cv_asesor')||'{}')||{}; }catch(e){} const cfg={...ASE_DEF, ...c};
-  cfg.manual={ik:Number(cfg.ref)||ASE_DEF.ref, bc:Number(cfg.refBC)||ASE_DEF.refBC};
+  cfg.manual={ik:Number(cfg.ref)||ASE_DEF.ref, bc:Number(cfg.refBC)||ASE_DEF.refBC, fb:Number(cfg.refFB)||0};
   cfg.refDe = mk => { const m=mercadoDe(mk); if(cfg.refModo!=='manual' && m?.minimo) return cfg.refModo==='prom' ? m.promedio : m.minimo; return cfg.manual[mk]; };
   return cfg; }
 const redondear=(v,r)=> r>0 ? Math.round(v/r)*r : Math.round(v);
@@ -1109,7 +1116,7 @@ function asesor(){
       else if(precioActual<ref*0.95 && margenRef!=null) tips.push(['ok',P(`estás ${pct(-vsMercado)} debajo de las tiendas online (${money(ref)}). Tenés margen para subir hasta ~${money(redondear(ref*0.97,cfg.redondeo))} y seguir siendo más barato.`)]);
     }
     if(precioSug && ref && precioSug>ref*1.03) tips.push(['warn',P(`el precio que necesitás para tu margen (${money(precioSug)}) queda arriba de las tiendas online (${money(ref)}). Negociá el costo con tu proveedor o aceptá un margen menor.`)]);
-    if(parado>0 && lentos.length) tips.push(['warn',P(`tenés ${money(parado)} (a costo) parados en ${lentos.map(r=>r.p.sabor.replace(BC_SUF,'')).join(', ')}. Ofrecé un combo de ${nombre} (2 por ${money(combo)}${comboMargen!=null?`, deja ${pct(comboMargen)}`:''}) y no compres más de esos hasta liquidarlos.`)]);
+    if(parado>0 && lentos.length) tips.push(['warn',P(`tenés ${money(parado)} (a costo) parados en ${lentos.map(r=>sinMarca(r.p.sabor)).join(', ')}. Ofrecé un combo de ${nombre} (2 por ${money(combo)}${comboMargen!=null?`, deja ${pct(comboMargen)}`:''}) y no compres más de esos hasta liquidarlos.`)]);
     if(!stock && unid30) tips.push(['bad',P(`te quedaste sin stock y vendiste ${unid30} en 30 días. Reponé.`)]);
   }
   // comparación entre modelos
@@ -1138,12 +1145,12 @@ function asesor(){
   return {cfg, blue, ultTc, mods, rows, fact, gan, desc, capital, capitalRepo, valorVenta, parado, deuda, tips:allTips};
 }
 function textoAsesor(a){
-  const L=[`Sos mi asesor financiero para un pequeño negocio de reventa de vapes en Buenos Aires: Elf Bar Ice King 40K y EBCREATE BC Pro 40K. Pago la mercadería en dólares (blue). Dentro de cada modelo todos los sabores valen lo mismo, pero cada modelo tiene su precio. Analizá estos datos y decime qué precio poner a cada modelo, qué sabores comprar, cuáles liquidar (con combos) y cómo mejorar la ganancia. Sé concreto y con números.`,
+  const L=[`Sos mi asesor financiero para un pequeño negocio de reventa de vapes en Buenos Aires: Elf Bar Ice King 40K, EBCREATE BC Pro 40K y Flavor Beast 50K. Pago la mercadería en dólares (blue). Dentro de cada modelo todos los sabores valen lo mismo, pero cada modelo tiene su precio. Analizá estos datos y decime qué precio poner a cada modelo, qué sabores comprar, cuáles liquidar (con combos) y cómo mejorar la ganancia. Sé concreto y con números.`,
   ``,`Dólar blue venta hoy: ${a.blue?money(a.blue):'s/d'} · última compra a: ${a.ultTc?money(a.ultTc):'s/d'} · margen objetivo ${a.cfg.margen}%`,
   `Últimos 30 días (todo): facturación ${money(a.fact)}, ganancia ${money(a.gan)}, descuentos ${money(a.desc)}, fiado pendiente ${money(a.deuda)}`,
   `Stock: ${money(a.capital)} a costo, ${money(a.valorVenta)} a precio de venta`];
   for(const m of Object.values(a.mods)){
-    L.push(``,`== ${m.nombre} ==`,`Precio actual ${money(m.precioActual)} · costo de reponer hoy ${money(m.costoGlobal)}${m.usdProm?` (US$ ${m.usdProm.toFixed(2)})`:''} · tiendas online desde ${money(m.ref)}`,
+    L.push(``,`== ${m.nombre} ==`,`Precio actual ${money(m.precioActual)} · costo de reponer hoy ${money(m.costoGlobal)}${m.usdProm?` (US$ ${m.usdProm.toFixed(2)})`:''} · tiendas online desde ${m.ref?money(m.ref):'s/d'}`,
       `30 días: ${m.unid30} u., facturación ${money(m.fact)}, ganancia ${money(m.gan)}`, `Sabor | stock | vendidas 30d`, ...m.rows.map(r=>`${r.p.sabor} | ${r.st} | ${r.v30}`));
   }
   return L.join('\n');
@@ -1167,7 +1174,7 @@ function viewAsesor(){
     ${m.precioSug && m.precioSug!==m.precioActual?`<div class="split"><button class="btn" data-ase-all data-mod="${m.mk}" data-v="${m.precioSug}">Poner ${money(m.precioSug)} a todos los ${esc(m.nombre)}</button>${m.ref&&m.ref!==m.precioSug&&m.ref!==m.precioActual?`<button class="btn ghost" data-ase-all data-mod="${m.mk}" data-v="${m.ref}">Usar precio de mercado (${money(m.ref)})</button>`:''}</div>
     <p class="sub">Cambia el precio de todo el stock de ${esc(m.nombre)} y de sus próximas reposiciones. El catálogo se actualiza solo.</p>`:`<p class="note">El precio de ${esc(m.nombre)} ya está en el sugerido.</p>`}
   </section>`;
-  return `<section class="panel"><div class="panel-head"><div><h2>Asesor financiero</h2><span class="sub">Analiza por separado Ice King y EBCREATE: costos en dólares, el blue de hoy, precios de las tiendas online, la rotación de cada sabor y tu margen objetivo.</span></div>
+  return `<section class="panel"><div class="panel-head"><div><h2>Asesor financiero</h2><span class="sub">Analiza por separado Ice King, EBCREATE y Flavor Beast: costos en dólares, el blue de hoy, precios de las tiendas online, la rotación de cada sabor y tu margen objetivo.</span></div>
     <span class="sub">${a.blue?`Blue venta hoy <b>${money(a.blue)}</b>`:(S.blueErr||'Buscando cotización…')}</span></div>
     <section class="kpis">
       <div class="kpi"><span class="l">Ganancia 30 días</span><span class="v num">${money(a.gan)}</span><span class="h">${a.fact?`margen real ${pct(a.gan/a.fact)} · objetivo ${c.margen}%`:'sin ventas'}</span></div>
@@ -1184,7 +1191,7 @@ function viewAsesor(){
     <div class="tbl-wrap"><table><thead><tr><th>Sabor</th><th>Modelo</th><th class="r">Stock</th><th class="r">Vend. 30d</th><th class="r">Alcanza</th><th>Qué hacer</th></tr></thead><tbody>
     ${M.flatMap(m=>m.rows.slice().sort((x,y)=>y.v30-x.v30||y.st-x.st)).map(r=>{ const k = r.st===0&&r.v30?['Reponer','bad']: r.accion==='Recién comprado'?['Recién comprado','mid']: r.accion==='Promo'?['Liquidar con combo','warn']: r.accion==='Demanda alta'?['Se vende rápido','ok']: r.st===0?['Sin stock','mid']:['Normal','mid'];
       const txt = r.st===0&&r.v30? `Vendiste ${r.v30} en 30 días y no te queda: reponelo${r.v30>=5?' primero, es de los que más salen':''}.` : r.accion==='Promo'? r.motivo+' Metelo en un combo y no compres más por ahora.' : r.accion==='Demanda alta'? 'Es de los que más salen: que no te falte.' : r.motivo;
-      return `<tr><td><b>${esc(r.p.sabor.replace(BC_SUF,''))}</b></td><td><span class="pill ${r.mk==='bc'?'mid':'ok'}">${r.mk==='bc'?'EBCREATE':'Ice King'}</span></td><td class="r num">${r.st}</td><td class="r num">${r.v30}</td><td class="r num">${r.dias!=null&&r.st>0?r.dias+' d':'—'}</td><td><span class="pill ${k[1]}">${k[0]}</span> <span class="sub">${esc(txt)}</span></td></tr>`; }).join('')}
+      return `<tr><td><b>${esc(sinMarca(r.p.sabor))}</b></td><td><span class="pill ${r.mk==='ik'?'ok':'mid'}">${MOD_NOM[r.mk]}</span></td><td class="r num">${r.st}</td><td class="r num">${r.v30}</td><td class="r num">${r.dias!=null&&r.st>0?r.dias+' d':'—'}</td><td><span class="pill ${k[1]}">${k[0]}</span> <span class="sub">${esc(txt)}</span></td></tr>`; }).join('')}
     </tbody></table></div>
   </section>
   <section class="panel"><h2>Ajustes del asesor</h2>
@@ -1193,6 +1200,7 @@ function viewAsesor(){
       <label>Precio de mercado<select id="ase-modo"><option value="min" ${c.refModo==='min'?'selected':''}>Automático: el más barato</option><option value="prom" ${c.refModo==='prom'?'selected':''}>Automático: promedio de tiendas</option><option value="manual" ${c.refModo==='manual'?'selected':''}>Lo pongo yo</option></select></label>
       <label>Precio manual Ice King ($)<input type="number" id="ase-r" min="0" step="100" value="${c.manual.ik}"></label>
       <label>Precio manual EBCREATE ($)<input type="number" id="ase-rbc" min="0" step="100" value="${c.manual.bc}"></label>
+      <label>Precio manual Flavor Beast ($)<input type="number" id="ase-rfb" min="0" step="100" value="${c.manual.fb||''}"></label>
       <label>Redondear a<select id="ase-red">${[100,500,1000].map(n=>`<option value="${n}" ${c.redondeo===n?'selected':''}>$${n}</option>`).join('')}</select></label>
       <button class="btn ghost" type="submit">Guardar ajustes</button>
     </form>
@@ -1518,13 +1526,13 @@ function bindApp(){
   const fcat=document.getElementById('f-cat');
   if(fcat) fcat.onsubmit=e=>{ e.preventDefault(); const txt=document.getElementById('cat-tel').value.trim(); const num=waNumber(txt);
     if(!num) return toast('Ese número no parece un celular válido');
-    save(()=>S.db.doc('catalogo/actual').set({telefono:num, telefonoTxt:txt, titulo:document.getElementById('cat-tit').value.trim()||MSG_HEADER, promo:document.getElementById('cat-promo').value.trim(), promoBC:document.getElementById('cat-promo-bc').value.trim(), entrega:document.getElementById('cat-entrega').value.trim(), alias:document.getElementById('cat-alias').value.trim().replace(/\s+/g,''), mpLink:(v=>/^https:\/\/\S+$/.test(v)?v:'')(document.getElementById('cat-mplink').value.trim()), activo:document.getElementById('cat-act').checked, items:catalogoItems(), actualizado:Date.now()},{merge:true}), 'Catálogo publicado'); };
+    save(()=>S.db.doc('catalogo/actual').set({telefono:num, telefonoTxt:txt, titulo:document.getElementById('cat-tit').value.trim()||MSG_HEADER, promo:document.getElementById('cat-promo').value.trim(), promoBC:document.getElementById('cat-promo-bc').value.trim(), promoFB:document.getElementById('cat-promo-fb').value.trim(), entrega:document.getElementById('cat-entrega').value.trim(), alias:document.getElementById('cat-alias').value.trim().replace(/\s+/g,''), mpLink:(v=>/^https:\/\/\S+$/.test(v)?v:'')(document.getElementById('cat-mplink').value.trim()), activo:document.getElementById('cat-act').checked, items:catalogoItems(), actualizado:Date.now()},{merge:true}), 'Catálogo publicado'); };
   if(S.tab==='asesor'){ cargarBlue(); cargarMercado(); }
   q('[data-ase-all]',b=>b.onclick=async()=>{ const v=Number(b.dataset.v); if(!(v>0)) return; const mk=b.dataset.mod; const ids=Object.values(S.prods).filter(p=>!mk||modKey(p)===mk).map(p=>p.id);
-    await save(async()=>{ for(const id of ids) await aplicarPrecio(id, v); }, `Precio ${money(v)} aplicado a ${ids.length} sabores${mk?` de ${mk==='bc'?'EBCREATE':'Ice King'}`:''}`); });
+    await save(async()=>{ for(const id of ids) await aplicarPrecio(id, v); }, `Precio ${money(v)} aplicado a ${ids.length} sabores${mk?` de ${MOD_NOM[mk]}`:''}`); });
   q('[data-ase-copy]',b=>b.onclick=async()=>{ try{ await navigator.clipboard.writeText(textoAsesor(asesor())); toast('Datos copiados: pegalos en Claude'); }catch(e){ toast('No se pudo copiar'); } });
   const fase=document.getElementById('f-ase'); if(fase) fase.onsubmit=e=>{ e.preventDefault();
-    ssSet('cv_asesor', JSON.stringify({margen:Math.min(80,Math.max(5,Number(document.getElementById('ase-m').value)||35)), ref:Number(document.getElementById('ase-r').value)||ASE_DEF.ref, refBC:Number(document.getElementById('ase-rbc').value)||ASE_DEF.refBC, refModo:document.getElementById('ase-modo').value, redondeo:Number(document.getElementById('ase-red').value)||500})); toast('Ajustes guardados'); render(); };
+    ssSet('cv_asesor', JSON.stringify({margen:Math.min(80,Math.max(5,Number(document.getElementById('ase-m').value)||35)), ref:Number(document.getElementById('ase-r').value)||ASE_DEF.ref, refBC:Number(document.getElementById('ase-rbc').value)||ASE_DEF.refBC, refFB:Number(document.getElementById('ase-rfb').value)||0, refModo:document.getElementById('ase-modo').value, redondeo:Number(document.getElementById('ase-red').value)||500})); toast('Ajustes guardados'); render(); };
   q('[data-merc-reload]',b=>b.onclick=()=>{ toast('Buscando precios guardados…'); cargarMercado(true); });
   q('[data-cli-goedit]',b=>b.onclick=()=>{ S.tab='clientes'; ssSet('cv_tab','clientes'); S.editCli=b.dataset.cliGoedit; render(); document.getElementById('ec-contacto')?.focus(); });
   document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{ S.tab=b.dataset.tab; S.confirm=null; S.editCli=null; ssSet('cv_tab',S.tab); render(); window.scrollTo(0,0); });
@@ -1597,6 +1605,7 @@ function bindApp(){
     const esCanje=!!document.getElementById('v-canje')?.checked;
     if(esCanje){
       if(S.ventaClienteNuevo) return toast('El canje es solo para clientes que ya tienen puntos');
+      if(items.some(x=>sinCanje(x.pid))) return toast('Flavor Beast todavía no se canjea con puntos');
       const nec=items.reduce((a,x)=>a+x.cant*canjeCosto(x.pid),0); const tiene=puntosDe(cid).saldo;
       if(nec>tiene) return toast(`${clientName(cid)} tiene ${puntosTxt(tiene)} puntos y el canje necesita ${puntosTxt(nec)}`);
     }
