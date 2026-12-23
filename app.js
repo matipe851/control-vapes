@@ -74,7 +74,7 @@ const FRUTAS = [
   [/(triple ?berr|mixed ?berr)/,'🍓🫐🍇'], [/golden/,'🌟'], [/black ?mint/,'🖤'],
   [/(water ?melon|sand[ií]a)/,'🍉'], [/(straw ?berr|\bstraw\b|frutilla|fresa)/,'🍓'], [/(blue ?berr|black ?berr|rasp ?berr|frambuesa|mora\b|ar[aá]ndano|\bberr|cranberr|blue razz|\brazz)/,'🫐'],
   [/(grape|\buva)/,'🍇'], [/mango/,'🥭'], [/(banana|pl[aá]tano)/,'🍌'], [/(cherry|cereza)/,'🍒'], [/(peach|durazno|melocot)/,'🍑'],
-  [/(pine ?apple|anan[aá]|pi[ñn]a\b)/,'🍍'], [/(\bapple|manzana)/,'🍏'], [/(lemon|lim[oó]n|\blime|\blima\b)/,'🍋'],
+  [/(pine ?apple|\banan[aá]|pi[ñn]a\b)/,'🍍'], [/(\bapple|manzana)/,'🍏'], [/(lemon|lim[oó]n|\blime|\blima\b)/,'🍋'],
   [/(orange|naranja|mandarin)/,'🍊'], [/kiwi/,'🥝'], [/(coconut|\bcoco\b)/,'🥥'], [/(\bmelon|\bmel[oó]n)/,'🍈'], [/(\bpear|\bpera\b)/,'🍐'],
   [/(passion|maracuy)/,'🌺'], [/(dragon|pitaya|pitahaya)/,'🐉'], [/(mint|menta)/,'🌿'], [/\bcola\b/,'🥤'], [/(tobacco|tabaco)/,'🍂'],
   [/(coffee|caf[eé])/,'☕'], [/(vanilla|vainilla)/,'🍦'], [/(candy|\bgum\b|chicle|bubble)/,'🍬'], [/(energy|red bull)/,'⚡']
