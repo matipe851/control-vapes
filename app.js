@@ -831,6 +831,35 @@ function viewProyeccion(){
   </section>`;
 }
 
+// Días del mes con más compras. Usa todo el historial (no el período elegido).
+// Una compra = un cliente en un día, lleve lo que lleve; no cuentan canjes ni ventas en $0.
+// Se compara el promedio por mes porque no todos los días pasaron la misma cantidad de veces (29, 30, 31 y el mes en curso).
+function diasMes(){
+  const t=today(), vs=Object.values(S.ventas).filter(v=>/^\d{4}-\d\d-\d\d$/.test(v.fecha||'') && v.fecha<=t && !v.canje && ventaTotal(v)>0);
+  if(!vs.length) return null;
+  const desde=vs.reduce((a,v)=>v.fecha<a?v.fecha:a, t), dias=Array.from({length:31},(_,i)=>({d:i+1,n:0,set:new Set(),u:0,plata:0}));
+  for(const d=dParse(desde), fin=dParse(t); d<=fin; d.setDate(d.getDate()+1)) dias[d.getDate()-1].n++;
+  vs.forEach(v=>{ const x=dias[Number(v.fecha.slice(8))-1]; x.set.add(v.fecha+'|'+v.clienteId); x.u+=Number(v.cantidad)||0; x.plata+=ventaTotal(v); });
+  dias.forEach(x=>{ x.c=x.set.size; x.prom=x.n?x.c/x.n:0; });
+  const top=dias.filter(x=>x.c).sort((a,b)=>b.prom-a.prom||b.c-a.c||b.plata-a.plata).slice(0,3);
+  const tramos=[['Del 1 al 10',1,10],['Del 11 al 20',11,20],['Del 21 a fin de mes',21,31]].map(([l,a,b])=>{ const g=dias.slice(a-1,b), s=k=>g.reduce((z,x)=>z+x[k],0); return {l, c:s('c'), u:s('u'), plata:s('plata'), prom:s('n')?s('c')/s('n'):0}; });
+  return {desde, dias, top, tramos, compras:dias.reduce((a,x)=>a+x.c,0), meses:new Set(vs.map(v=>v.fecha.slice(0,7))).size};
+}
+const diaMesTxt = x => x.n ? `Día ${x.d}: ${x.c} compra${x.c===1?'':'s'}, ${n0.format(x.u)} u. y ${money(x.plata)} (ese día pasó ${x.n} ${x.n===1?'vez':'veces'})` : `Día ${x.d}: todavía no pasó desde que cargás ventas`;
+function viewDiasMes(){
+  const s=diasMes(); if(!s) return '';
+  const n1=new Intl.NumberFormat('es-AR',{maximumFractionDigits:1}), mx=Math.max(...s.dias.map(x=>x.prom))||1, esTop=x=>s.top.includes(x), mejor=s.tramos.reduce((a,x)=>x.prom>a.prom?x:a);
+  const lista=s.top.map(x=>x.d).sort((a,b)=>a-b), dTxt=lista.length>1?`${lista.slice(0,-1).join(', ')} y ${lista[lista.length-1]}`:lista[0];
+  return `<section class="panel"><div class="panel-head"><div><h2>Qué días del mes te compran más</h2><span class="sub">${n0.format(s.compras)} compras desde el ${fmtDate(s.desde)}. Usa todas las ventas, no solo el período elegido</span></div></div>
+    <p style="margin:0">${lista.length>1?`Los días más fuertes son el <b>${dTxt}</b>`:`El día más fuerte es el <b>${dTxt}</b>`}, y el mejor tramo es <b>${mejor.l.toLowerCase()}</b>.</p>
+    <div class="dmes" role="img" aria-label="Promedio de compras por mes según el día. Los más fuertes: ${dTxt}">${s.dias.map(x=>`<div class="dm ${esTop(x)?'fuerte':''}" data-dm="${x.d}" title="${esc(diaMesTxt(x))}"><div class="dm-b">${x===s.top[0]?`<span class="num">${n1.format(x.prom)}</span>`:''}<i style="height:${x.prom?(x.prom/mx*100).toFixed(1):0}%"></i></div><em class="num ${esTop(x)||x.d===1||x.d%5===0&&!s.top.some(y=>Math.abs(y.d-x.d)===1)?'':'no'}">${x.d}</em></div>`).join('')}</div>
+    <p class="sub" id="dm-txt" style="margin:0;min-height:1.5em" aria-live="polite">Compras promedio por mes en cada día. Tocá una barra para ver el detalle.</p>
+    <div class="kpis" style="border:0">${s.tramos.map(x=>`<div class="kpi"><span class="l">${x.l}</span><span class="v num">${n0.format(x.c)} compra${x.c===1?'':'s'}</span><span class="h">${n1.format(x.prom)} por día · ${n0.format(x.u)} u. · ${money(x.plata)}</span></div>`).join('')}</div>
+    <details><summary>Ver los 31 días en tabla</summary><div class="tbl-wrap"><table><thead><tr><th class="r">Día</th><th class="r">Compras</th><th class="r">Promedio por mes</th><th class="r">Unidades</th><th class="r">Facturación</th></tr></thead><tbody>${s.dias.map(x=>`<tr><td class="r num">${esTop(x)?`<b>${x.d}</b>`:x.d}</td><td class="r num">${x.c}</td><td class="r num">${x.n?n1.format(x.prom):'—'}</td><td class="r num">${n0.format(x.u)}</td><td class="r num">${money(x.plata)}</td></tr>`).join('')}</tbody></table></div></details>
+    <p class="sub" style="margin:0">Si un cliente lleva varios vapes el mismo día, cuenta como una compra. No cuentan los canjes ni las ventas en $0.${s.meses<6?` Con ${s.meses} mes${s.meses===1?'':'es'} de datos es una primera tendencia: se afina a medida que cargues ventas.`:''}</p>
+  </section>`;
+}
+
 function viewResumen(){
   const vs=Object.values(S.ventas).filter(v=>inPeriod(v.fecha));
   const total=vs.reduce((a,v)=>a+ventaTotal(v),0);
@@ -877,6 +906,7 @@ function viewResumen(){
     <div class="kpi"><span class="l">Sabores a reponer</span><span class="v num" style="color:${reponer?'var(--warn)':'inherit'}">${reponer}</span><span class="h">Stock en el mínimo o debajo</span></div>
   </section>
   ${viewProyeccion()}
+  ${viewDiasMes()}
   ${S.users[S.me]?.rol==='admin'?viewVisitas():''}
   <div class="grid2">
     <section class="panel"><div class="panel-head"><h2>Sabores más vendidos</h2><span class="sub">unidades</span></div>${barList(rankSabor, n0.format, '', true)}</section>
@@ -1763,6 +1793,7 @@ function bindApp(){
   document.querySelectorAll('[data-mov-del]').forEach(b=>b.onclick=()=>{ S.confirm='mov/'+b.dataset.movDel; render(); });
   document.querySelectorAll('[data-mov-del-yes]').forEach(b=>b.onclick=()=>{ const id=b.dataset.movDelYes; S.confirm=null;
     save(()=>S.db.doc('usuarios/'+cuentaOwner().id).update({['cuentaMovs.'+id]:firebase.firestore.FieldValue.delete()}), 'Movimiento borrado'); });
+  q('[data-dm]',b=>{ const ver=()=>{ const s=diasMes(), o=document.getElementById('dm-txt'); if(s&&o) o.textContent=diaMesTxt(s.dias[b.dataset.dm-1]); document.querySelectorAll('.dm.sel').forEach(x=>x.classList.remove('sel')); b.classList.add('sel'); }; b.onclick=ver; b.onmouseenter=ver; });
   document.querySelectorAll('[data-goto-cuenta]').forEach(a=>a.onclick=e=>{ e.preventDefault(); S.tab='caja'; ssSet('cv_tab','caja'); render(); window.scrollTo(0,0); });
   const bbk=document.getElementById('btn-backup'); if(bbk) bbk.onclick=()=>hacerBackup(bbk);
   const fpw=document.getElementById('f-pass');

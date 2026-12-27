@@ -196,3 +196,17 @@ details summary{cursor:pointer;font-weight:600;font-size:14px}
   main{margin-left:236px;margin-right:0;max-width:none;padding-inline:clamp(20px,3vw,40px)}
   main > *{max-width:1180px}
 }
+
+/* Días del mes que más compran */
+.dmes{display:grid;grid-template-columns:repeat(31,minmax(0,1fr));height:190px;padding-top:20px}
+.dm{display:grid;grid-template-rows:minmax(0,1fr) auto;gap:5px;cursor:pointer;min-width:0}
+.dm-b{position:relative;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;border-bottom:1px solid var(--line)}
+.dm-b i{display:block;flex:none;width:calc(100% - 2px);max-width:22px;background:#d9a5a6;border-radius:4px 4px 0 0}
+.dm-b span{position:absolute;top:-20px;font-size:12px;font-weight:700;color:var(--fg)}
+.dm.fuerte i{background:var(--accent)}
+.dm.sel .dm-b,.dm:hover .dm-b{background:var(--surface-2)}
+.dm em{font-style:normal;font-size:12px;text-align:center;color:var(--muted);line-height:1.2}
+.dm.fuerte em{color:var(--fg);font-weight:700}
+.dm em.no{color:transparent}
+.dm:hover em.no,.dm.sel em.no{color:var(--fg)}
+details>summary{cursor:pointer;font-weight:600;font-size:14px}
