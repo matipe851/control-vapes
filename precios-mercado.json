@@ -1,13 +1,8 @@
 {
- "actualizado": "2026-12-29T19:08:03Z",
+ "actualizado": "2026-12-30T22:57:11Z",
  "minimo": 32990,
- "promedio": 33445,
+ "promedio": 32990,
  "tiendas": [
-  {
-   "tienda": "Cloud Imports",
-   "url": "https://cloudimports.com.ar/productos/elfbar-ice-king-40000-grape-ice/",
-   "precio": 33900
-  },
   {
    "tienda": "Goat Vape",
    "url": "https://goatvape.com.ar/categoria-producto/elfbar/elfbar-ice-king-40k/",
@@ -15,11 +10,6 @@
   }
  ],
  "historial": [
-  {
-   "fecha": "2026-10-29",
-   "minimo": 31990,
-   "promedio": 32445
-  },
   {
    "fecha": "2026-10-30",
    "minimo": 31990,
@@ -314,19 +304,19 @@
    "fecha": "2026-12-29",
    "minimo": 32990,
    "promedio": 33445
+  },
+  {
+   "fecha": "2026-12-30",
+   "minimo": 32990,
+   "promedio": 32990
   }
  ],
  "modelos": {
   "ik": {
-   "actualizado": "2026-12-29T19:08:03Z",
+   "actualizado": "2026-12-30T22:57:11Z",
    "minimo": 32990,
-   "promedio": 33445,
+   "promedio": 32990,
    "tiendas": [
-    {
-     "tienda": "Cloud Imports",
-     "url": "https://cloudimports.com.ar/productos/elfbar-ice-king-40000-grape-ice/",
-     "precio": 33900
-    },
     {
      "tienda": "Goat Vape",
      "url": "https://goatvape.com.ar/categoria-producto/elfbar/elfbar-ice-king-40k/",
@@ -334,11 +324,6 @@
     }
    ],
    "historial": [
-    {
-     "fecha": "2026-10-29",
-     "minimo": 31990,
-     "promedio": 32445
-    },
     {
      "fecha": "2026-10-30",
      "minimo": 31990,
@@ -633,11 +618,16 @@
      "fecha": "2026-12-29",
      "minimo": 32990,
      "promedio": 33445
+    },
+    {
+     "fecha": "2026-12-30",
+     "minimo": 32990,
+     "promedio": 32990
     }
    ]
   },
   "bc": {
-   "actualizado": "2026-12-29T19:08:03Z",
+   "actualizado": "2026-12-30T22:57:11Z",
    "minimo": 26990,
    "promedio": 28963,
    "tiendas": [
@@ -760,6 +750,11 @@
     },
     {
      "fecha": "2026-12-29",
+     "minimo": 26990,
+     "promedio": 28963
+    },
+    {
+     "fecha": "2026-12-30",
      "minimo": 26990,
      "promedio": 28963
     }
